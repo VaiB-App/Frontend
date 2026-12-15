@@ -1905,9 +1905,14 @@ const Chat = ({ chatId, user }) => {
 
   // Socket.IO carries call invitations and WebRTC signaling between peers.
   useEffect(() => {
-    const onBlockedUsersResponse = (data) => setBlockedUsers(data?.blockedUsers || [])
+    const onBlockedUsersResponse = (data) => {
+      setBlockedUsers(data?.blockedUsers || [])
+      if (String(data?.chatId) === String(chatId)) {
+        setIsBlockedByPeer(Boolean(data?.blockedByPeer))
+      }
+    }
     socket.on("blocked-users-response", onBlockedUsersResponse)
-    const requestBlockedUsers = () => socket.emit(GET_BLOCKED_USERS)
+    const requestBlockedUsers = () => socket.emit(GET_BLOCKED_USERS, { chatId })
     requestBlockedUsers()
     socket.on("connect", requestBlockedUsers)
 
