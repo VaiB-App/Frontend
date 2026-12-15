@@ -1,46 +1,21 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem, ListItemText, ListItemAvatar, Avatar, Button, Typography, Box } from "@mui/material"
 import { Block as BlockIcon, PersonOff as PersonOffIcon } from "@mui/icons-material"
-import { getSocket } from "../socket"
-import { useUnblockUserMutation } from "../redux/api/api"
+import { useGetBlockedUsersQuery, useUnblockUserMutation } from "../redux/api/api"
 import toast from "react-hot-toast"
 import { champagne, champagneLight, ivory, ivoryMuted, oliveDark, oliveSurface } from "../constants/color"
 
 const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
-  const [blockedUsers, setBlockedUsers] = useState([])
-  const [loading, setLoading] = useState(true)
   const [pendingUnblock, setPendingUnblock] = useState(null)
   const [unblockUser] = useUnblockUserMutation()
-  const socket = getSocket()
-
-  useEffect(() => {
-    if (open) {
-      // Request blocked users when dialog opens
-      setLoading(true)
-
-      // Listen for response
-      const handleBlockedUsersResponse = (data) => {
-        setBlockedUsers(data.blockedUsers || [])
-        setLoading(false)
-      }
-
-      socket.on("blocked-users-response", handleBlockedUsersResponse)
-
-      socket.emit(GET_BLOCKED_USERS)
-
-      return () => {
-        socket.off("blocked-users-response", handleBlockedUsersResponse)
-      }
-    }
-  }, [open, socket])
+  const { data: blockedUsers = [], isLoading, isFetching, isError, refetch } = useGetBlockedUsersQuery(undefined, { skip: !open })
 
   const handleUnblock = async (userId) => {
     if (pendingUnblock) return
     setPendingUnblock(userId)
     try {
-      const result = await unblockUser(userId).unwrap()
-      const remainingBlockedUsers = result.blockedUsers || []
-      setBlockedUsers(remainingBlockedUsers)
+      const result = await unblockUser({ userId }).unwrap()
+      await refetch()
       onUnblocked?.(userId)
       toast.success(result.message || "User unblocked successfully")
     } catch (error) {
@@ -62,8 +37,13 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
         </Box>
       </DialogTitle>
       <DialogContent sx={{ pt: 2.2, minHeight: 120 }}>
-        {loading ? (
+        {isLoading || isFetching ? (
           <Typography sx={{ color: ivoryMuted, py: 1 }}>Loading blocked users...</Typography>
+        ) : isError ? (
+          <Box sx={{ textAlign: "center", py: 3 }}>
+            <Typography color="error">Could not load blocked users.</Typography>
+            <Button onClick={refetch} sx={{ mt: 1, color: champagneLight }}>Try again</Button>
+          </Box>
         ) : blockedUsers.length === 0 ? (
           <Box sx={{ textAlign: "center", py: 3 }}>
             <PersonOffIcon sx={{ fontSize: 54, color: champagne, mb: 1.2 }} />
