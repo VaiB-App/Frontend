@@ -230,7 +230,7 @@ unblockUser: builder.mutation({
 // Get blocked users query
 getBlockedUsers: builder.query({
   query: () => ({
-    url: '/user/blocked',
+    url: 'user/blocked-users',
     method: 'GET',
     credentials: 'include',
   }),
