@@ -4,11 +4,15 @@ import { WarningAmber } from "@mui/icons-material"
 import { champagneLight, ivory, ivoryMuted, oliveDark, oliveSurface } from "../../constants/color"
 
 const SpamMessageAlert = ({ open, onIgnore, onBlock, message, sender }) => {
-  const handleIgnore = () => {
+  const handleIgnore = (event) => {
+    event?.preventDefault()
+    event?.stopPropagation()
     onIgnore?.()
   }
 
-  const handleBlock = () => {
+  const handleBlock = (event) => {
+    event?.preventDefault()
+    event?.stopPropagation()
     onBlock?.()
   }
 
@@ -48,10 +52,10 @@ const SpamMessageAlert = ({ open, onIgnore, onBlock, message, sender }) => {
         </Typography>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, pt: 1.5, gap: 1 }}>
-        <Button onClick={handleIgnore} variant="outlined" sx={{ color: ivory, borderColor: "rgba(135,206,235,.38)", borderRadius: 2.5, px: 2, textTransform: "none", fontWeight: 700, "&:hover": { borderColor: champagneLight, bgcolor: "rgba(38,148,171,.1)" } }}>
+        <Button type="button" onClick={handleIgnore} variant="outlined" sx={{ color: ivory, borderColor: "rgba(135,206,235,.38)", borderRadius: 2.5, px: 2, textTransform: "none", fontWeight: 700, "&:hover": { borderColor: champagneLight, bgcolor: "rgba(38,148,171,.1)" } }}>
           Ignore
         </Button>
-        <Button onClick={handleBlock} variant="contained" sx={{ color: "white", bgcolor: "#b84d4a", borderRadius: 2.5, px: 2, textTransform: "none", fontWeight: 800, boxShadow: "0 8px 20px rgba(184,77,74,.28)", "&:hover": { bgcolor: "#a53e3b" } }}>
+        <Button type="button" onClick={handleBlock} variant="contained" sx={{ color: "white", bgcolor: "#b84d4a", borderRadius: 2.5, px: 2, textTransform: "none", fontWeight: 800, boxShadow: "0 8px 20px rgba(184,77,74,.28)", "&:hover": { bgcolor: "#a53e3b" } }}>
           Report and Block User
         </Button>
       </DialogActions>

@@ -1887,16 +1887,20 @@ const Chat = ({ chatId, user }) => {
     if (senderId) socket.emit(BLOCK_USER, { userId: senderId, chatId })
   }
 
-  const handleSpamAlertIgnore = () => {
+  const handleSpamAlertIgnore = (event) => {
+    event?.preventDefault()
+    event?.stopPropagation()
     setSpamAlertOpen(false)
     setSpamMessage(null)
   }
 
-  const handleSpamAlertBlock = () => {
+  const handleSpamAlertBlock = (event) => {
+    event?.preventDefault()
+    event?.stopPropagation()
     const senderId = spamMessage?.sender?._id
     setSpamAlertOpen(false)
     setSpamMessage(null)
-    if (senderId) socket.emit(BLOCK_USER, { userId: senderId, chatId })
+    if (senderId) socket.emit(BLOCK_USER, { userId: getUserId(senderId), chatId })
   }
 
   const handleBlockedAlertClose = () => {
