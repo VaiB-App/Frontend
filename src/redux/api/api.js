@@ -217,16 +217,6 @@ blockUser: builder.mutation({
   invalidatesTags: ['User', 'Chat'],
 }),
 
-// Unblock user mutation
-unblockUser: builder.mutation({
-  query: (data) => ({
-    url: `/user/unblock/${data.userId}`,
-    method: 'POST',
-    credentials: 'include',
-  }),
-  invalidatesTags: ['User', 'Chat'],
-}),
-
 // Get blocked users query
 getBlockedUsers: builder.query({
   query: () => ({
@@ -264,7 +254,6 @@ export const {
   useUnfriendUserMutation,
   useLeaveGroupMutation,
   useBlockUserMutation,
-  useUnblockUserMutation,
   useGetBlockedUsersQuery,
  
 } = api;
