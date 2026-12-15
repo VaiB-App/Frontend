@@ -10,6 +10,7 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
   const [blockedUsers, setBlockedUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const pendingUnblockId = useRef(null)
+  const [pendingUnblock, setPendingUnblock] = useState(null)
   const socket = getSocket()
 
   useEffect(() => {
@@ -28,23 +29,32 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
       const handleUnblocked = (data) => {
         if (String(data?.userId) !== String(pendingUnblockId.current)) return
         pendingUnblockId.current = null
-        if (!data.success) return toast.error(data.message || "Could not unblock this user.")
+        setPendingUnblock(null)
+        if (!data.success) {
+          toast.error(data.message || "Could not unblock this user.")
+          return
+        }
         setBlockedUsers((previous) => previous.filter((blockedUser) => String(blockedUser._id) !== String(data.userId)))
         onUnblocked?.(data.userId)
         toast.success("User unblocked successfully")
       }
       socket.on("user-unblocked", handleUnblocked)
+      const handleDisconnect = () => { pendingUnblockId.current = null; setPendingUnblock(null) }
+      socket.on("disconnect", handleDisconnect)
       socket.emit(GET_BLOCKED_USERS)
 
       return () => {
         socket.off("blocked-users-response", handleBlockedUsersResponse)
         socket.off("user-unblocked", handleUnblocked)
+        socket.off("disconnect", handleDisconnect)
       }
     }
   }, [open, socket])
 
   const handleUnblock = (userId) => {
+    if (pendingUnblockId.current) return
     pendingUnblockId.current = userId
+    setPendingUnblock(userId)
     socket.emit(UNBLOCK_USER, { userId })
   }
 
@@ -75,10 +85,11 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
                 <Button 
                   variant="outlined" 
                   size="small" 
+                  disabled={String(pendingUnblock) === String(user._id)}
                   onClick={() => handleUnblock(user._id)}
                   sx={{ color: champagneLight, borderColor: "rgba(38,148,171,.42)", borderRadius: 2, textTransform: "none", fontWeight: 700, "&:hover": { borderColor: champagne, bgcolor: "rgba(38,148,171,.12)" } }}
                 >
-                  Unblock
+                  {String(pendingUnblock) === String(user._id) ? "Unblocking..." : "Unblock"}
                 </Button>
               } sx={{ py: 1.1, px: 1.3, borderRadius: 2.5, bgcolor: "rgba(255,255,255,.045)", border: "1px solid rgba(38,148,171,.14)", "&:hover": { bgcolor: "rgba(38,148,171,.09)" } }}>
                 <ListItemAvatar>

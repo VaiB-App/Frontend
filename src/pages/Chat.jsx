@@ -1747,7 +1747,7 @@ const Chat = ({ chatId, user }) => {
     const currentUserId = getUserId(user)
     const recipient = members?.find((member) => getUserId(member) !== currentUserId)
     if (!recipient) return toast.error("Could not find the other person in this chat.")
-    if (blockedUsers.some((blocked) => getUserId(blocked) === getUserId(recipient))) return toast("This user is already blocked.")
+    if ((blockedUsers || []).some((blocked) => getUserId(blocked) === getUserId(recipient))) return toast("This user is already blocked.")
     setBlockConfirmationOpen(true)
   }
 
@@ -1759,7 +1759,8 @@ const Chat = ({ chatId, user }) => {
   }
 
   const chatPartnerId = members?.map(getUserId).find((memberId) => memberId && memberId !== getUserId(user))
-  const isChatBlocked = isBlockedByPeer || blockedUsers.some((blocked) => getUserId(blocked) === chatPartnerId)
+  const hasBlockedPartner = (blockedUsers || []).some((blocked) => getUserId(blocked) === chatPartnerId)
+  const isChatBlocked = isBlockedByPeer || hasBlockedPartner
 
   // Open blocked users dialog
   const handleOpenBlockedUsers = () => {
@@ -1902,7 +1903,9 @@ const Chat = ({ chatId, user }) => {
   useEffect(() => {
     const onBlockedUsersResponse = (data) => setBlockedUsers(data?.blockedUsers || [])
     socket.on("blocked-users-response", onBlockedUsersResponse)
-    socket.emit(GET_BLOCKED_USERS)
+    const requestBlockedUsers = () => socket.emit(GET_BLOCKED_USERS)
+    requestBlockedUsers()
+    socket.on("connect", requestBlockedUsers)
 
     const incomingCallListener = (data) => {
       console.log("[Call] Received call:request", data)
@@ -1981,9 +1984,9 @@ const Chat = ({ chatId, user }) => {
 
     const onBlockResult = (data) => {
       if (!data?.success) return toast.error(data?.message || "Could not block this user.")
-      setBlockedUsers((previous) => previous.some((entry) => getUserId(entry) === getUserId(data.blockedUser))
+      setBlockedUsers((previous) => (previous || []).some((entry) => getUserId(entry) === getUserId(data.blockedUser))
         ? previous
-        : [...previous, data.blockedUser])
+        : [...(previous || []), data.blockedUser || { _id: chatPartnerId }])
       toast.success(`${data.blockedUser?.name || "User"} has been blocked.`)
     }
     const onUserBlocked = (data) => {
@@ -1992,9 +1995,25 @@ const Chat = ({ chatId, user }) => {
         setIsBlockedByPeer(true)
         toast("Your chat partner has blocked you. Messaging is unavailable.")
       }
+      if (data?.blockedBy && getUserId(data.blockedBy) === getUserId(user)) {
+        setBlockedUsers((previous) => previous?.some((entry) => getUserId(entry) === chatPartnerId)
+          ? previous
+          : [...(previous || []), members?.find((member) => getUserId(member) === chatPartnerId) || { _id: chatPartnerId }])
+      }
+    }
+    const onUserUnblockedByPeer = (data) => {
+      if (String(data?.userId) !== String(chatPartnerId)) return
+      setIsBlockedByPeer(false)
+      toast("Your chat partner has unblocked you.")
+    }
+    const onOwnUserUnblocked = (data) => {
+      if (String(data?.userId) !== String(chatPartnerId) || !data.success) return
+      setBlockedUsers((previous) => (previous || []).filter((entry) => getUserId(entry) !== chatPartnerId))
     }
     socket.on(BLOCK_USER_RESULT, onBlockResult)
     socket.on(USER_BLOCKED, onUserBlocked)
+    socket.on("user-unblocked-by-peer", onUserUnblockedByPeer)
+    socket.on("user-unblocked", onOwnUserUnblocked)
 
     return () => {
       socket.off("call:request", incomingCallListener)
@@ -2002,14 +2021,17 @@ const Chat = ({ chatId, user }) => {
       socket.off("call:reject", callRejectedListener)
       socket.off("call:end", callEndedListener)
       socket.off("blocked-users-response", onBlockedUsersResponse)
+      socket.off("connect", requestBlockedUsers)
       socket.off(INAPPROPRIATE_MESSAGE)
       socket.off(SPAM_DETECTED)
       socket.off(MESSAGE_BLOCKED)
       socket.off(MESSAGE_FROM_BLOCKED_USER)
       socket.off(USER_BLOCKED)
       socket.off(BLOCK_USER_RESULT, onBlockResult)
+      socket.off("user-unblocked-by-peer", onUserUnblockedByPeer)
+      socket.off("user-unblocked", onOwnUserUnblocked)
     }
-  }, [chatId, socket, chatPartnerId])
+  }, [chatId, socket, chatPartnerId, user, members])
 
   useEffect(() => {
     const matchesChat = (data) => String(data?.chatId) === String(chatId)
@@ -2514,7 +2536,7 @@ const Chat = ({ chatId, user }) => {
         <BlockedUsersList
           open={blockedUsersDialogOpen}
           onClose={handleCloseBlockedUsers}
-          onUnblocked={(unblockedId) => setBlockedUsers((previous) => previous.filter((blocked) => getUserId(blocked) !== String(unblockedId)))}
+          onUnblocked={(unblockedId) => setBlockedUsers((previous) => (previous || []).filter((blocked) => getUserId(blocked) !== String(unblockedId)))}
         />
         <Dialog
           open={blockConfirmationOpen}
