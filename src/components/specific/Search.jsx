@@ -11,7 +11,7 @@ import {
   Typography,
   Box,
 } from "@mui/material";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useAsyncMutation } from "../../hooks/hook";
 import {
@@ -35,6 +35,7 @@ const Search = () => {
   const search = useInputValidation("");
 
   const [users, setUsers] = useState([]);
+  const latestSearch = useRef("");
 
   const addFriendHandler = async (id) => {
     await sendFriendRequest("Sending friend request...", { userId: id });
@@ -43,16 +44,26 @@ const Search = () => {
   const searchCloseHandler = () => dispatch(setIsSearch(false));
 
   useEffect(() => {
+    const query = search.value.trim();
+    latestSearch.current = query;
+    if (!query) {
+      setUsers([]);
+      return undefined;
+    }
+
     const timeOutId = setTimeout(() => {
-      searchUser(search.value)
-        .then(({ data }) => setUsers(data.users))
+      searchUser(query)
+        .unwrap()
+        .then((data) => {
+          if (latestSearch.current === query) setUsers(data.users || []);
+        })
         .catch((e) => console.log(e));
-    }, 1000);
+    }, 350);
 
     return () => {
       clearTimeout(timeOutId);
     };
-  }, [search.value]);
+  }, [search.value, searchUser]);
 
   return (
     <Dialog open={isSearch} onClose={searchCloseHandler}
@@ -131,6 +142,16 @@ const Search = () => {
 
         <List 
         sx={{ mt: 2, maxHeight: '400px', overflowY: 'auto',color:'white' }}>
+          {!search.value.trim() && (
+            <Typography sx={{ px: 2, py: 3, color: "rgba(255,255,255,.7)", textAlign: "center" }}>
+              Search for someone by name to see matching users.
+            </Typography>
+          )}
+          {search.value.trim() && users.length === 0 && (
+            <Typography sx={{ px: 2, py: 3, color: "rgba(255,255,255,.7)", textAlign: "center" }}>
+              No matching users found.
+            </Typography>
+          )}
           {users.map((i) => (
             <UserItem
               user={i}

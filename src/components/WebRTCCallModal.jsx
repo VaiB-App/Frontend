@@ -38,6 +38,7 @@ const WebRTCCallModal = ({
   const onCloseRef = useRef(onClose)
   const pendingIceRef = useRef([])
   const offerStartedRef = useRef(false)
+  const connectedAtRef = useRef(null)
   const [localStream, setLocalStream] = useState(null)
   const [remoteStream, setRemoteStream] = useState(null)
   const [status, setStatus] = useState("Waiting for answer…")
@@ -45,7 +46,19 @@ const WebRTCCallModal = ({
   const [muted, setMuted] = useState(false)
   const [cameraOff, setCameraOff] = useState(false)
   const [sharingScreen, setSharingScreen] = useState(false)
+  const [durationSeconds, setDurationSeconds] = useState(0)
   onCloseRef.current = onClose
+
+  useEffect(() => {
+    if (status !== "Connected") return undefined
+    if (!connectedAtRef.current) connectedAtRef.current = Date.now()
+    const updateDuration = () => setDurationSeconds(Math.floor((Date.now() - connectedAtRef.current) / 1000))
+    updateDuration()
+    const interval = setInterval(updateDuration, 1000)
+    return () => clearInterval(interval)
+  }, [status])
+
+  const callDuration = `${String(Math.floor(durationSeconds / 60)).padStart(2, "0")}:${String(durationSeconds % 60).padStart(2, "0")}`
 
   useEffect(() => {
     console.log("[Call Media] WebRTCCallModal mounted", { callId, accepted, isCaller, isVideo, peerId })
@@ -296,7 +309,7 @@ const WebRTCCallModal = ({
     >
       <div className="flex h-full min-h-[360px] flex-col">
         <div className="flex items-center justify-between bg-black/30 p-4">
-          <div className="font-medium">{isVideo ? "Video call" : "Voice call"} with {peerName}</div>
+          <div className="font-medium">{isVideo ? "Video call" : "Voice call"} with {peerName}{connectedAtRef.current ? ` · ${callDuration}` : ""}</div>
           <div className="text-sm text-gray-300">{status}</div>
         </div>
         <div className="relative flex flex-1 items-center justify-center gap-3 overflow-hidden bg-gray-900 p-3">

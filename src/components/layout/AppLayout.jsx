@@ -1,4 +1,4 @@
-import { Drawer, Grid, Skeleton } from "@mui/material";
+﻿import { Drawer, Grid, Skeleton } from "@mui/material";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
@@ -19,6 +19,7 @@ import {
   setIsDeleteMenu,
   setIsMobile,
   setSelectedDeleteChat,
+  setIsSearch,
 } from "../../redux/reducers/misc";
 import { getSocket } from "../../socket";
 import DeleteChatMenu from "../dialogs/DeleteChatMenu";
@@ -59,12 +60,17 @@ const AppLayout = () => (WrappedComponent) => {
 
     const handleMobileClose = () => dispatch(setIsMobile(false));
 
+    const handleStartChat = () => {
+      dispatch(setIsMobile(false));
+      dispatch(setIsSearch(true));
+    };
+
     const newMessageAlertListener = useCallback(
       (data) => {
-        if (data.chatId === chatId) return;
-        dispatch(setNewMessagesAlert(data));
+        if (data.chatId !== chatId) dispatch(setNewMessagesAlert(data));
+        refetch();
       },
-      [chatId]
+      [chatId, dispatch, refetch]
     );
 
     const newRequestListener = useCallback(() => {
@@ -102,14 +108,19 @@ const AppLayout = () => (WrappedComponent) => {
         {isLoading ? (
           <Skeleton />
         ) : (
-          <Drawer open={isMobile} onClose={handleMobileClose}>
+          <Drawer
+            open={isMobile}
+            onClose={handleMobileClose}
+            PaperProps={{ sx: { width: "min(84vw, 390px)" } }}
+          >
             <ChatList
-              w="70vw"
+              w="100%"
               chats={data?.chats}
               chatId={chatId}
               handleDeleteChat={handleDeleteChat}
               newMessagesAlert={newMessagesAlert}
               onlineUsers={onlineUsers}
+              onStartChat={handleStartChat}
             />
           </Drawer>
         )}
@@ -122,7 +133,6 @@ const AppLayout = () => (WrappedComponent) => {
             sx={{
               display: {xs: "none", sm: "block"},
               boxShadow: '0 4px 8px rgba(0, 0, 0, 100)',
-                        
             }}
             height={"100%"}
           >
@@ -135,6 +145,7 @@ const AppLayout = () => (WrappedComponent) => {
                 handleDeleteChat={handleDeleteChat}
                 newMessagesAlert={newMessagesAlert}
                 onlineUsers={onlineUsers}
+                onStartChat={handleStartChat}
               />
             )}
           </Grid>
@@ -150,11 +161,8 @@ const AppLayout = () => (WrappedComponent) => {
             sx={{
               display: {xs: "none", md: "block"},
               padding: "2rem",
-              bgcolor:"#2C4950",
-              
-    
-                boxShadow: '0 4px 8px rgba(0, 0, 0, 100)',
-                    
+              bgcolor: "#2C4950",
+              boxShadow: '0 4px 8px rgba(0, 0, 0, 100)',
             }}
           >
             <Profile user={user} />

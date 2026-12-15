@@ -1,76 +1,104 @@
-import React, { memo } from "react";
-import { Link } from "../styles/StyledComponents";
-import { Box, Stack, Typography,  Divider} from "@mui/material";
-import AvatarCard from "./AvatarCard";
-import { motion } from "framer-motion";
-import { myColor2 } from "../../constants/color";
+﻿import React, { memo } from "react"
+import { Badge, Chip, Stack, Typography } from "@mui/material"
+import { Link } from "../styles/StyledComponents"
+import AvatarCard from "./AvatarCard"
+import { motion } from "framer-motion"
+import moment from "moment"
+import { champagne, champagneLight, ivory, oliveDeep, sage } from "../../constants/color"
+
 const ChatItem = ({
   avatar = [],
   name,
-  _id,
+  chatId,
   groupChat = false,
   sameSender,
   isOnline,
-  newMessageAlert,
+  onlineCount = 0,
+  unreadCount = 0,
+  lastMessageAt,
   index = 0,
   handleDeleteChat,
 }) => {
+  const timestamp = lastMessageAt ? moment(lastMessageAt).fromNow() : ""
+
+  const handleContextMenu = (event) => {
+    event.preventDefault()
+    handleDeleteChat?.(event, chatId, groupChat)
+  }
+
   return (
-    <>
     <Link
-      sx={{
-        padding:"0",
-              textDecoration: "none",
-              color: "inherit",
-              display: "block",
-      }}
-      to={`/chat/${_id}`}
-      onContextMenu={(e) => handleDeleteChat(e, _id, groupChat)}
+      to={`/chat/${chatId}`}
+      onContextMenu={handleContextMenu}
+      aria-current={sameSender ? "page" : undefined}
+      sx={{ p: 0, display: "block", textDecoration: "none", color: "inherit", borderRadius: 3, outline: "none", "&:focus-visible": { boxShadow: `0 0 0 2px ${champagne}` } }}
     >
       <motion.div
-        initial={{ opacity: 0, y: "-100%" }}
-        whileInView={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 * index }}
-        style={{
-          display: "flex",
-          gap: "1rem",
-          alignItems: "center",
-          backgroundColor: sameSender ? myColor2 : "unset",
-          color: sameSender ? "white" : "unset",
-          position: "relative",
-          padding: "1rem",
-        }}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, delay: Math.min(index * 0.025, 0.2) }}
+        whileHover={{ y: -1 }}
+        style={{ position: "relative" }}
       >
-        <AvatarCard avatar={avatar} />
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1.35}
+          sx={{
+            position: "relative",
+            minHeight: 76,
+            px: 1.3,
+            py: 1.15,
+            borderRadius: 3,
+            overflow: "hidden",
+            border: `1px solid ${sameSender ? "rgba(38,148,171,.34)" : "transparent"}`,
+            background: sameSender
+              ? `linear-gradient(110deg,rgba(95,158,160,.2),rgba(38,148,171,.14))`
+              : "rgba(255,255,255,.02)",
+            transition: "background .2s ease, border-color .2s ease, transform .2s ease",
+            "&:hover": { background: sameSender ? "rgba(95,158,160,.22)" : "rgba(255,255,255,.055)", borderColor: "rgba(38,148,171,.2)" },
+            ...(sameSender ? { "&:before": { content: '""', position: "absolute", top: 12, bottom: 12, left: 0, width: 3, borderRadius: 4, bgcolor: champagne, boxShadow: "0 0 12px rgba(38,148,171,.42)" } } : {}),
+          }}
+        >
+          <Badge
+            overlap="circular"
+            variant="dot"
+            invisible={!isOnline}
+            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            sx={{ flexShrink: 0, "& .MuiBadge-badge": { width: 11, height: 11, borderRadius: "50%", bgcolor: "#5f9ea0", boxShadow: `0 0 0 3px ${oliveDeep}, 0 0 12px rgba(95,158,160,.5)` } }}
+          >
+            <AvatarCard avatar={avatar} groupChat={groupChat} />
+          </Badge>
 
-        <Stack>
-          <Typography>{name}</Typography>
-          {newMessageAlert && (
-            <Typography style={{
-              color: 'black',
-            }}>{newMessageAlert.count} New Message</Typography>
-          )}
+          <Stack minWidth={0} flex={1} spacing={0.35}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={0.6}>
+              <Typography noWrap fontWeight={unreadCount || sameSender ? 750 : 600} sx={{ minWidth: 0, color: sameSender ? ivory : "rgba(248,250,252,.92)", fontSize: 14.5 }}>
+                {name || "Conversation"}
+              </Typography>
+              <Typography variant="caption" noWrap sx={{ flexShrink: 0, color: unreadCount ? champagneLight : "rgba(203,213,225,.46)", fontWeight: unreadCount ? 700 : 400, fontSize: 10.5 }}>
+                {timestamp}
+              </Typography>
+            </Stack>
+
+            {unreadCount > 0 && (
+              <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={0.8}>
+                {unreadCount > 0 && (
+                  <Chip
+                    size="small"
+                    label={unreadCount > 99 ? "99+" : unreadCount}
+                    sx={{ height: 21, minWidth: 21, borderRadius: 5, color: oliveDeep, bgcolor: champagneLight, fontWeight: 800, fontSize: 10.5, "& .MuiChip-label": { px: 0.75 } }}
+                  />
+                )}
+              </Stack>
+            )}
+            {groupChat && onlineCount > 0 && (
+              <Typography variant="caption" sx={{ color: sage, lineHeight: 1.2 }}>{onlineCount} online</Typography>
+            )}
+          </Stack>
         </Stack>
-
-        {isOnline && (
-          <Box
-            sx={{
-              width: "10px",
-              height: "10px",
-              borderRadius: "50%",
-              backgroundColor: "green",
-              position: "absolute",
-              top: "50%",
-              right: "1rem",
-              transform: "translateY(-50%)",
-            }}
-          />
-        )}
       </motion.div>
     </Link>
-    <Divider sx={{ margin: "0 1rem" }} />
-    </>
-  );
-};
+  )
+}
 
-export default memo(ChatItem);
+export default memo(ChatItem)

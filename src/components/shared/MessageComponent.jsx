@@ -1,42 +1,36 @@
 
 import React, { memo,  useState } from "react";
-import { Avatar, Box, IconButton, Paper, Stack, Typography, Tooltip } from "@mui/material";
-import { Reply as ReplyIcon } from "@mui/icons-material";
+import { Avatar, Box, IconButton, Menu, MenuItem, Paper, Stack, Typography, Tooltip } from "@mui/material";
+import { DeleteOutline as DeleteIcon, Done as SentIcon, DoneAll as ReadIcon, Reply as ReplyIcon } from "@mui/icons-material";
 import { grayColor, lightBlue } from "../../constants/color";
 import {  fileFormat } from "../../lib/features";
 import RenderAttachment from "./RenderAttachement.jsx";
 import { motion } from "framer-motion";
-import { BLOCK_USER } from "../../constants/events"
-import { getSocket } from "../../socket"
 import moment from "moment";
 
-const MessageComponent = ({ message, user, onReply }) => {
+const MessageComponent = ({ message, user, onReply, onDelete }) => {
   const { sender, content, createdAt, replyTo, replyToMessage, attachments = [] } = message;
   const self = sender._id === user._id;
-  const [anchorEl, setAnchorEl] = useState(null)
-  const socket = getSocket()
-
-  const handleMenuOpen = (event) => {
-    setAnchorEl(event.currentTarget)
-  }
-
-  const handleMenuClose = () => {
-    setAnchorEl(null)
-  }
+  const [contextMenu, setContextMenu] = useState(null)
 
   const handleReply = () => {
     if (onReply) onReply(message);
   };
 
   const timeAgo = moment(createdAt).fromNow();
+  const hasBeenRead = self && Array.isArray(message.readBy) && message.readBy.some((readerId) => String(readerId?._id || readerId) !== String(sender._id));
 
-  const handleBlockUser = () => {
-    // Only allow blocking other users, not yourself
-    if (message.sender._id !== user._id) {
-      socket.emit(BLOCK_USER, { userId: message.sender._id })
-      // You might want to show a confirmation toast or message here
-    }
-    handleMenuClose()
+  const handleMessageContextMenu = (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setContextMenu({ mouseX: event.clientX + 2, mouseY: event.clientY - 6 })
+  }
+
+  const closeContextMenu = () => setContextMenu(null)
+  const deleteMessage = () => {
+    document.activeElement?.blur?.()
+    closeContextMenu()
+    window.setTimeout(() => onDelete?.(message), 0)
   }
 
   const isMyMessage = message.sender._id === user._id
@@ -70,6 +64,7 @@ const MessageComponent = ({ message, user, onReply }) => {
           </Avatar>
         )}
         <Paper
+          onContextMenu={handleMessageContextMenu}
           sx={{
             p: 1.5,
             backgroundColor: self ? lightBlue : "white",
@@ -154,17 +149,18 @@ const MessageComponent = ({ message, user, onReply }) => {
               );
             })}
 
-          <Typography
-            variant="caption"
-            color={self ? "rgba(255,255,255,0.8)" : lightBlue}
-            sx={{
-              display: "block",
-              textAlign: "right",
-              mt: 0.5,
-            }}
-          >
-            {timeAgo}
-          </Typography>
+          <Stack direction="row" spacing={0.45} alignItems="center" justifyContent="flex-end" sx={{ mt: 0.5 }}>
+            <Typography variant="caption" color={self ? "rgba(255,255,255,0.8)" : lightBlue}>
+              {timeAgo}
+            </Typography>
+            {self && (
+              <Tooltip title={hasBeenRead ? "Read" : "Sent"}>
+                <Box component="span" role="img" aria-label={hasBeenRead ? "Read" : "Sent"} sx={{ display: "inline-flex", color: hasBeenRead ? "#93c5fd" : "rgba(255,255,255,.72)" }}>
+                  {hasBeenRead ? <ReadIcon sx={{ fontSize: 16 }} /> : <SentIcon sx={{ fontSize: 16 }} />}
+                </Box>
+              </Tooltip>
+            )}
+          </Stack>
 
           {/* Reply button */}
           <Tooltip title="Reply">
@@ -200,6 +196,17 @@ const MessageComponent = ({ message, user, onReply }) => {
           </Tooltip>
         </Paper>
       </Stack>
+      <Menu
+        open={Boolean(contextMenu)}
+        onClose={closeContextMenu}
+        anchorReference="anchorPosition"
+        anchorPosition={contextMenu ? { top: contextMenu.mouseY, left: contextMenu.mouseX } : undefined}
+      >
+        <MenuItem onClick={deleteMessage}>
+          <DeleteIcon fontSize="small" sx={{ mr: 1 }} />
+          Delete message
+        </MenuItem>
+      </Menu>
     </motion.div>
   );
 };

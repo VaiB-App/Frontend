@@ -1,16 +1,16 @@
-import {
+﻿import {
   AppBar,
   Backdrop,
   Badge,
   Box,
   IconButton,
+  Stack,
   Toolbar,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { Settings as SettingsIcon } from '@mui/icons-material';
 import React, { Suspense, lazy, useState } from "react";
-import { orange } from "../../constants/color";
 import {
   Add as AddIcon,
   Menu as MenuIcon,
@@ -32,6 +32,7 @@ import {
   setIsSearch,
 } from "../../redux/reducers/misc";
 import { resetNotificationCount } from "../../redux/reducers/chat";
+import { champagneLight, ivory, oliveDark, oliveDeep, oliveSurface } from "../../constants/color";
 
 const SearchDialog = lazy(() => import("../specific/Search"));
 const NotifcationDialog = lazy(() => import("../specific/Notifications"));
@@ -77,29 +78,44 @@ const Header = () => {
 
   return (
     <>
-      <Box sx={{ flexGrow: 1 }} height={"4rem"}>
+      <Box sx={{ flexGrow: 1, height: "4rem", position: "relative", zIndex: 20 }}>
         <AppBar
           position="static"
           sx={{
-            bgcolor: orange,
+            height: "100%",
+            color: ivory,
+            background: `linear-gradient(105deg,${oliveDark} 0%,${oliveDeep} 58%,${oliveSurface} 100%)`,
+            borderBottom: "1px solid rgba(135,206,235,.2)",
+            boxShadow: "0 8px 30px rgba(5,12,22,.28)",
+            isolation: "isolate",
+            "&:before": {
+              content: '""',
+              position: "absolute",
+              inset: "auto 0 0",
+              height: "1px",
+              background: `linear-gradient(90deg,transparent,${champagneLight},rgba(38,148,171,.5),transparent)`,
+              opacity: .75,
+              zIndex: -1,
+            },
           }}
         >
-          <Toolbar>
-            <Typography
-              variant="h6"
-              sx={{
-                display: { xs: "none", sm: "block" },
-              }}
+          <Toolbar sx={{ minHeight: "64px !important", height: "100%", px: { xs: 1, sm: 2.5, md: 3 }, gap: 1.2 }}>
+            <IconButton
+              aria-label="VaiBChat home"
+              onClick={() => navigate("/")}
+              sx={{ p: 0.5, mr: { xs: 0.3, sm: 1 }, borderRadius: 2.5, color: ivory, "&:hover": { bgcolor: "transparent" } }}
             >
-              VaIbChat
-            </Typography>
+              <Typography component="span" sx={{ fontSize: { xs: 19, sm: 22 }, fontWeight: 900, letterSpacing: "-.055em", color: ivory, lineHeight: 1, fontFamily: '"Trebuchet MS", "Segoe UI", sans-serif' }}>
+                Vai<Typography component="span" sx={{ font: "inherit", color: champagneLight }}>B</Typography>Chat
+              </Typography>
+            </IconButton>
 
             <Box
               sx={{
                 display: { xs: "block", sm: "none" },
               }}
             >
-              <IconButton color="inherit" onClick={handleMobile}>
+              <IconButton aria-label="Open conversations" color="inherit" onClick={handleMobile} sx={headerIconSx}>
                 <MenuIcon />
               </IconButton>
             </Box>
@@ -108,7 +124,7 @@ const Header = () => {
                 flexGrow: 1,
               }}
             />
-            <Box>
+            <Stack direction="row" alignItems="center" spacing={{ xs: 0, sm: .35 }}>
               <IconBtn
                 title={"Search"}
                 icon={<SearchIcon />}
@@ -125,6 +141,7 @@ const Header = () => {
                 title={"Manage Groups"}
                 icon={<GroupIcon />}
                 onClick={navigateToGroup}
+                hideOnMobile
               />
 
               <IconBtn
@@ -135,18 +152,17 @@ const Header = () => {
               />
 
               <IconBtn
+                title={"Setting"}
+                icon={<SettingsIcon />}
+                onClick={navigateToSetting}
+              />
+              <Box sx={{ width: "1px", height: 27, mx: { xs: .25, sm: .8 }, bgcolor: "rgba(255,255,255,.14)" }} />
+              <IconBtn
                 title={"Logout"}
                 icon={<LogoutIcon />}
                 onClick={logoutHandler}
               />
-
-<IconBtn
-                title={"Setting"}
-                icon={<SettingsIcon />}
-                onClick={navigateToSetting}
-                path= ''
-              />
-            </Box>
+            </Stack>
           </Toolbar>
         </AppBar>
       </Box>
@@ -172,10 +188,20 @@ const Header = () => {
   );
 };
 
-const IconBtn = ({ title, icon, onClick, value }) => {
+const headerIconSx = {
+  mx: { xs: .1, sm: .25 },
+  width: { xs: 39, sm: 42 },
+  height: { xs: 39, sm: 42 },
+  borderRadius: 2.5,
+  color: "rgba(248,250,252,.88)",
+  transition: "background .18s ease, color .18s ease, transform .18s ease",
+  "&:hover": { bgcolor: "rgba(135,206,235,.15)", color: champagneLight, transform: "translateY(-1px)" },
+};
+
+const IconBtn = ({ title, icon, onClick, value, hideOnMobile = false }) => {
   return (
     <Tooltip title={title}>
-      <IconButton color="inherit" size="large" onClick={onClick}>
+      <IconButton aria-label={title} color="inherit" size="large" onClick={onClick} sx={{ ...headerIconSx, ...(hideOnMobile ? { display: { xs: "none", sm: "inline-flex" } } : {}) }}>
         {value ? (
           <Badge badgeContent={value} color="error">
             {icon}

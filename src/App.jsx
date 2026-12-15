@@ -1,17 +1,19 @@
 import React, { Suspense, lazy, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 import ProtectRoute from "./components/auth/ProtectRoute";
 import { LayoutLoader } from "./components/layout/Loaders";
 import axios from "axios";
 import { server } from "./constants/config";
 import { useDispatch, useSelector } from "react-redux";
 import { userExists, userNotExists } from "./redux/reducers/auth";
-import { Toaster } from "react-hot-toast";
-import { SocketProvider } from "./socket";
+import toast, { Toaster } from "react-hot-toast";
+import { getSocket, SocketProvider } from "./socket";
 import Settings from './pages/Settings';
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
 const Chat = lazy(() => import("./pages/Chat"));
+const TicTacToePage = lazy(() => import("./pages/TicTacToePage"));
+const MemoryGamePage = lazy(() => import("./pages/MemoryGamePage"));
 const Groups = lazy(() => import("./pages/Groups"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -22,6 +24,24 @@ const ChatManagement = lazy(() => import("./pages/admin/ChatManagement"));
 const MessagesManagement = lazy(() =>
   import("./pages/admin/MessageManagement")
 );
+
+const AccountBanWatcher = ({ children }) => {
+  const socket = getSocket()
+  const dispatch = useDispatch()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    const handleBanned = ({ bannedUntil } = {}) => {
+      dispatch(userNotExists())
+      toast.error(bannedUntil ? `This account is suspended until ${new Date(bannedUntil).toLocaleString()}.` : "This account has been suspended for one week.")
+      navigate("/login", { replace: true })
+    }
+    socket.on("account:banned", handleBanned)
+    return () => socket.off("account:banned", handleBanned)
+  }, [dispatch, navigate, socket])
+
+  return children
+}
 
 const App = () => {
   const { user, loader } = useSelector((state) => state.auth);
@@ -44,12 +64,16 @@ const App = () => {
           <Route
             element={
               <SocketProvider>
-                <ProtectRoute user={user} />
+                <AccountBanWatcher>
+                  <ProtectRoute user={user} />
+                </AccountBanWatcher>
               </SocketProvider>
             }
           >
             <Route path="/" element={<Home />} />
             <Route path="/chat/:chatId" element={<Chat />} />
+            <Route path="/chat/:chatId/tic-tac-toe" element={<TicTacToePage />} />
+            <Route path="/chat/:chatId/memory-game" element={<MemoryGamePage />} />
             <Route path="/groups" element={<Groups />} />
             <Route path="/settings" element={<Settings />} /> {/* Add this route */}
           </Route>

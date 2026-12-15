@@ -1,19 +1,20 @@
-import { useState, useEffect } from "react"
-import { Dialog, DialogTitle, DialogContent, List, ListItem, ListItemText, ListItemAvatar, Avatar, Button, Typography, Box } from "@mui/material"
+import { useState, useEffect, useRef } from "react"
+import { Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem, ListItemText, ListItemAvatar, Avatar, Button, Typography, Box } from "@mui/material"
 import { Block as BlockIcon, PersonOff as PersonOffIcon } from "@mui/icons-material"
 import { getSocket } from "../socket"
 import { GET_BLOCKED_USERS, UNBLOCK_USER } from "../constants/events"
 import toast from "react-hot-toast"
+import { champagne, champagneLight, ivory, ivoryMuted, oliveDark, oliveSurface } from "../constants/color"
 
-const BlockedUsersList = ({ open, onClose }) => {
+const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
   const [blockedUsers, setBlockedUsers] = useState([])
   const [loading, setLoading] = useState(true)
+  const pendingUnblockId = useRef(null)
   const socket = getSocket()
 
   useEffect(() => {
     if (open) {
       // Request blocked users when dialog opens
-      socket.emit(GET_BLOCKED_USERS)
       setLoading(true)
 
       // Listen for response
@@ -24,57 +25,79 @@ const BlockedUsersList = ({ open, onClose }) => {
 
       socket.on("blocked-users-response", handleBlockedUsersResponse)
 
+      const handleUnblocked = (data) => {
+        if (String(data?.userId) !== String(pendingUnblockId.current)) return
+        pendingUnblockId.current = null
+        if (!data.success) return toast.error(data.message || "Could not unblock this user.")
+        setBlockedUsers((previous) => previous.filter((blockedUser) => String(blockedUser._id) !== String(data.userId)))
+        onUnblocked?.(data.userId)
+        toast.success("User unblocked successfully")
+      }
+      socket.on("user-unblocked", handleUnblocked)
+      socket.emit(GET_BLOCKED_USERS)
+
       return () => {
         socket.off("blocked-users-response", handleBlockedUsersResponse)
+        socket.off("user-unblocked", handleUnblocked)
       }
     }
   }, [open, socket])
 
   const handleUnblock = (userId) => {
+    pendingUnblockId.current = userId
     socket.emit(UNBLOCK_USER, { userId })
-    toast.success("User unblocked successfully")
-    // Remove from local state
-    setBlockedUsers(blockedUsers.filter(user => user._id !== userId))
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <BlockIcon />
-        Blocked Users
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth PaperProps={{ sx: { color: ivory, background: `linear-gradient(155deg,${oliveSurface},${oliveDark})`, border: "1px solid rgba(38,148,171,.28)", borderRadius: 4, boxShadow: "0 24px 70px rgba(0,0,0,.48)", backdropFilter: "blur(20px)" } }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.2, color: ivory, background: "linear-gradient(110deg,#1c1c1c,#2C4950)", borderBottom: "1px solid rgba(38,148,171,.2)" }}>
+        <Box sx={{ width: 38, height: 38, display: "grid", placeItems: "center", borderRadius: 2, color: champagneLight, bgcolor: "rgba(38,148,171,.16)" }}>
+          <BlockIcon fontSize="small" />
+        </Box>
+        <Box>
+          <Typography fontWeight={800}>Blocked users</Typography>
+          <Typography variant="caption" sx={{ color: ivoryMuted }}>Manage who can contact you</Typography>
+        </Box>
       </DialogTitle>
-      <DialogContent>
+      <DialogContent sx={{ pt: 2.2, minHeight: 120 }}>
         {loading ? (
-          <Typography>Loading blocked users...</Typography>
+          <Typography sx={{ color: ivoryMuted, py: 1 }}>Loading blocked users...</Typography>
         ) : blockedUsers.length === 0 ? (
           <Box sx={{ textAlign: "center", py: 3 }}>
-            <PersonOffIcon sx={{ fontSize: 60, color: "text.secondary", mb: 2 }} />
-            <Typography variant="body1">You haven't blocked any users yet.</Typography>
+            <PersonOffIcon sx={{ fontSize: 54, color: champagne, mb: 1.2 }} />
+            <Typography variant="body1" fontWeight={700}>Your blocked list is clear</Typography>
+            <Typography variant="body2" sx={{ color: ivoryMuted, mt: 0.5 }}>People you block will appear here.</Typography>
           </Box>
         ) : (
-          <List>
+          <List sx={{ display: "grid", gap: 1, p: 0 }}>
             {blockedUsers.map((user) => (
               <ListItem key={user._id} secondaryAction={
                 <Button 
                   variant="outlined" 
                   size="small" 
                   onClick={() => handleUnblock(user._id)}
+                  sx={{ color: champagneLight, borderColor: "rgba(38,148,171,.42)", borderRadius: 2, textTransform: "none", fontWeight: 700, "&:hover": { borderColor: champagne, bgcolor: "rgba(38,148,171,.12)" } }}
                 >
                   Unblock
                 </Button>
-              }>
+              } sx={{ py: 1.1, px: 1.3, borderRadius: 2.5, bgcolor: "rgba(255,255,255,.045)", border: "1px solid rgba(38,148,171,.14)", "&:hover": { bgcolor: "rgba(38,148,171,.09)" } }}>
                 <ListItemAvatar>
-                  <Avatar>{user.name?.[0] || "U"}</Avatar>
+                  <Avatar sx={{ bgcolor: "#5f9ea0", color: "white", border: "2px solid rgba(135,206,235,.42)" }}>{user.name?.[0] || "U"}</Avatar>
                 </ListItemAvatar>
                 <ListItemText 
                   primary={user.name} 
-                  secondary={user.email || "No email available"} 
+                  secondary={user.email || undefined} 
+                  primaryTypographyProps={{ sx: { color: ivory, fontWeight: 700 } }}
+                  secondaryTypographyProps={{ sx: { color: ivoryMuted } }}
                 />
               </ListItem>
             ))}
           </List>
         )}
       </DialogContent>
+      <DialogActions sx={{ px: 2.5, pb: 2 }}>
+        <Button onClick={onClose} sx={{ color: champagneLight, fontWeight: 700, textTransform: "none" }}>Close</Button>
+      </DialogActions>
     </Dialog>
   )
 }

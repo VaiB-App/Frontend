@@ -1,4 +1,4 @@
-
+﻿
 // // "use client"
 
 // // import { Fragment, useCallback, useEffect, useRef, useState } from "react"
@@ -1525,7 +1525,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import AppLayout from "../components/layout/AppLayout"
 
-import { IconButton, Skeleton, Stack } from "@mui/material"
+import { Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Skeleton, Stack, Typography } from "@mui/material"
 import { grayColor } from "../constants/color"
 import { AttachFile as AttachFileIcon, Send as SendIcon } from "@mui/icons-material"
 import { InputBox } from "../components/styles/StyledComponents"
@@ -1546,15 +1546,19 @@ import {
   MESSAGE_BLOCKED,
   SPAM_DETECTED,
   BLOCK_USER,
+  BLOCK_USER_RESULT,
+  GET_BLOCKED_USERS,
   REPLY_MESSAGE,
   USER_BLOCKED,
   MESSAGE_FROM_BLOCKED_USER,
+  MESSAGE_DELETED,
+  MESSAGE_READ,
 } from "../constants/events"
 import UserActions from "../components/UserActions"
 import BlockedUsersList from "../components/BlockedUsersList"
 import WebRTCCallModal from "../components/WebRTCCallModal"
 import ReplyPreview from "../components/ReplyPreview"
-import { useChatDetailsQuery, useGetMessagesQuery } from "../redux/api/api"
+import { useChatDetailsQuery, useDeleteMessageMutation, useGetCallLogsQuery, useGetMessagesQuery } from "../redux/api/api"
 import { useErrors, useSocketEvents } from "../hooks/hook"
 import { useInfiniteScrollTop } from "6pp"
 import { useDispatch } from "react-redux"
@@ -1565,6 +1569,12 @@ import background from "./Wallpaper.jpeg"
 import "../components/shared/MessageComponent.css"
 import { Block as BlockIcon } from "@mui/icons-material"
 import IncomingCallDialog from "../components/IncomingCallDialog"
+import SportsEsportsIcon from "@mui/icons-material/SportsEsports"
+import MemoryIcon from "@mui/icons-material/Memory"
+import PhoneIcon from "@mui/icons-material/Phone"
+import PhoneMissedIcon from "@mui/icons-material/PhoneMissed"
+import VideocamIcon from "@mui/icons-material/Videocam"
+import toast from "react-hot-toast"
 
 const getUserId = (value) => {
   if (value == null) return ""
@@ -1574,6 +1584,12 @@ const getUserId = (value) => {
   if (typeof id.toString !== "function") return ""
   const normalizedId = id.toString()
   return normalizedId === "[object Object]" ? "" : normalizedId
+}
+
+const formatCallDuration = (durationSeconds = 0) => {
+  const minutes = Math.floor(durationSeconds / 60)
+  const seconds = durationSeconds % 60
+  return minutes ? `${minutes}m ${seconds}s` : `${seconds}s`
 }
 
 const Chat = ({ chatId, user }) => {
@@ -1601,6 +1617,8 @@ const Chat = ({ chatId, user }) => {
   // Blocked users state
   const [blockedUsers, setBlockedUsers] = useState([])
   const [blockedUsersDialogOpen, setBlockedUsersDialogOpen] = useState(false)
+  const [blockConfirmationOpen, setBlockConfirmationOpen] = useState(false)
+  const [isBlockedByPeer, setIsBlockedByPeer] = useState(false)
 
   const [activeCall, setActiveCall] = useState(null)
   const [incomingCallData, setIncomingCallData] = useState(null)
@@ -1620,10 +1638,16 @@ const Chat = ({ chatId, user }) => {
   // Blocked message alert state
   const [blockedMessageAlert, setBlockedMessageAlert] = useState(false)
   const [blockedMessage, setBlockedMessage] = useState("")
+  const [gameDialogOpen, setGameDialogOpen] = useState(false)
+  const [gameInvitation, setGameInvitation] = useState(null)
+  const [gameType, setGameType] = useState("tic-tac-toe")
 
   const chatDetails = useChatDetailsQuery({ chatId, skip: !chatId })
 
   const oldMessagesChunk = useGetMessagesQuery({ chatId, page })
+  const [deleteMessageRequest] = useDeleteMessageMutation()
+  const { data: callLogData, refetch: refetchCallLogs } = useGetCallLogsQuery({ chatId }, { skip: !chatId })
+  const callLogs = callLogData?.callLogs || []
 
   const { data: oldMessages, setData: setOldMessages } = useInfiniteScrollTop(
     containerRef,
@@ -1720,21 +1744,22 @@ const Chat = ({ chatId, user }) => {
 
   // Handle block user
   const handleBlockUser = () => {
-    if (!members) return
-
-    // Find the recipient (the other user in the chat)
-    const recipient = members.find((m) => m._id !== user._id)
-    if (!recipient) return
-
-    // Send block user request
-    socket.emit(BLOCK_USER, { userId: recipient._id })
-
-    // Update blocked users list
-    setBlockedUsers((prev) => [...prev, recipient])
-
-    // Show notification
-    alert(`${recipient.name} has been blocked`)
+    const currentUserId = getUserId(user)
+    const recipient = members?.find((member) => getUserId(member) !== currentUserId)
+    if (!recipient) return toast.error("Could not find the other person in this chat.")
+    if (blockedUsers.some((blocked) => getUserId(blocked) === getUserId(recipient))) return toast("This user is already blocked.")
+    setBlockConfirmationOpen(true)
   }
+
+  const confirmBlockUser = () => {
+    const recipient = members?.find((member) => getUserId(member) !== getUserId(user))
+    if (!recipient) return
+    socket.emit(BLOCK_USER, { userId: getUserId(recipient), chatId })
+    setBlockConfirmationOpen(false)
+  }
+
+  const chatPartnerId = members?.map(getUserId).find((memberId) => memberId && memberId !== getUserId(user))
+  const isChatBlocked = isBlockedByPeer || blockedUsers.some((blocked) => getUserId(blocked) === chatPartnerId)
 
   // Open blocked users dialog
   const handleOpenBlockedUsers = () => {
@@ -1772,6 +1797,7 @@ const Chat = ({ chatId, user }) => {
   }
 
   useEffect(() => {
+    setIsBlockedByPeer(false)
     // A pending stop belongs to the chat where typing began. Clear it when the
     // user switches chats or leaves this screen.
     typingStateRef.current = false
@@ -1786,6 +1812,7 @@ const Chat = ({ chatId, user }) => {
   }, [chatId])
 
   const handleFileOpen = (e) => {
+    if (isChatBlocked) return toast.error("You cannot send attachments in this blocked chat.")
     dispatch(setIsFileMenu(true))
     setFileMenuAnchor(e.currentTarget)
   }
@@ -1800,8 +1827,24 @@ const Chat = ({ chatId, user }) => {
     setReplyTo(null)
   }
 
+  const handleDeleteMessage = async (messageToDelete) => {
+    try {
+      await deleteMessageRequest({
+        messageId: messageToDelete._id,
+        chatId,
+        senderId: getUserId(messageToDelete.sender),
+        content: messageToDelete.content || "",
+        createdAt: messageToDelete.createdAt,
+      }).unwrap()
+    } catch (error) {
+      toast.error(error?.data?.message || "Could not delete this message.")
+    }
+  }
+
   const submitHandler = (e) => {
     e.preventDefault()
+
+    if (isChatBlocked) return toast.error("Messages cannot be sent in this blocked chat.")
 
     if (!message.trim()) return
 
@@ -1827,27 +1870,28 @@ const Chat = ({ chatId, user }) => {
     setMessage("")
   }
 
-  const handleDialogClose = ({ blocked }) => {
+  const handleInappropriateIgnore = () => {
     setDialogOpen(false)
-
-    if (blocked && inappropriateMessage) {
-      // Send block user request
-      socket.emit(BLOCK_USER, { userId: inappropriateMessage.sender._id })
-    }
-
     setInappropriateMessage(null)
   }
 
-  // Handle spam alert close
-  const handleSpamAlertClose = ({ blocked }) => {
+  const handleInappropriateBlock = () => {
+    const senderId = inappropriateMessage?.sender?._id
+    setDialogOpen(false)
+    setInappropriateMessage(null)
+    if (senderId) socket.emit(BLOCK_USER, { userId: senderId, chatId })
+  }
+
+  const handleSpamAlertIgnore = () => {
     setSpamAlertOpen(false)
-
-    if (blocked && spamMessage) {
-      // Send block user request
-      socket.emit(BLOCK_USER, { userId: spamMessage.sender._id })
-    }
-
     setSpamMessage(null)
+  }
+
+  const handleSpamAlertBlock = () => {
+    const senderId = spamMessage?.sender?._id
+    setSpamAlertOpen(false)
+    setSpamMessage(null)
+    if (senderId) socket.emit(BLOCK_USER, { userId: senderId, chatId })
   }
 
   const handleBlockedAlertClose = () => {
@@ -1856,6 +1900,10 @@ const Chat = ({ chatId, user }) => {
 
   // Socket.IO carries call invitations and WebRTC signaling between peers.
   useEffect(() => {
+    const onBlockedUsersResponse = (data) => setBlockedUsers(data?.blockedUsers || [])
+    socket.on("blocked-users-response", onBlockedUsersResponse)
+    socket.emit(GET_BLOCKED_USERS)
+
     const incomingCallListener = (data) => {
       console.log("[Call] Received call:request", data)
       if (activeCallRef.current || incomingCallDataRef.current) {
@@ -1876,7 +1924,11 @@ const Chat = ({ chatId, user }) => {
       if (activeCallRef.current?.callId !== data.callId) return
       activeCallRef.current = null
       setActiveCall(null)
-      alert(data.reason === "busy" ? "The other person is busy." : "The call was declined.")
+      alert(data.reason === "busy"
+        ? "The other person is busy."
+        : data.reason === "offline"
+          ? "The other person is offline. The call was recorded as missed."
+          : "The call was declined.")
     }
     const callEndedListener = (data) => {
       console.log("[Call] Received call:end", data)
@@ -1910,26 +1962,11 @@ const Chat = ({ chatId, user }) => {
       setDialogOpen(true)
     })
 
-    // Add blocked message listener
     socket.on(MESSAGE_BLOCKED, (data) => {
       setBlockedMessage(data.message)
       setBlockedMessageAlert(true)
     })
-
-    // Add message from blocked user listener
-    socket.on(MESSAGE_FROM_BLOCKED_USER, (data) => {
-      // Optionally show notification that a blocked user tried to message
-      console.log("Blocked user tried to send message:", data)
-    })
-
-    // Add user blocked listener
-    socket.on(USER_BLOCKED, (data) => {
-      // Update blocked users list
-      setBlockedUsers((prev) => [...prev, data.blockedUser])
-
-      // Show notification that user was blocked
-      alert(`${data.blockedUser.name} has been blocked`)
-    })
+    socket.on(MESSAGE_FROM_BLOCKED_USER, (data) => console.log("Blocked user tried to send message:", data))
 
     // Add spam detection listener
     socket.on(SPAM_DETECTED, (data) => {
@@ -1942,43 +1979,121 @@ const Chat = ({ chatId, user }) => {
       setSpamAlertOpen(true)
     })
 
-    // Add blocked message listener
-    socket.on(MESSAGE_BLOCKED, (data) => {
-      setBlockedMessage(data.message)
-      setBlockedMessageAlert(true)
-    })
-
-    // Add message from blocked user listener
-    socket.on(MESSAGE_FROM_BLOCKED_USER, (data) => {
-      // Optionally show notification that a blocked user tried to message
-      console.log("Blocked user tried to send message:", data)
-    })
-
-    // Add user blocked listener
-    socket.on(USER_BLOCKED, (data) => {
-      // Update blocked users list
-      setBlockedUsers((prev) => [...prev, data.blockedUser])
-
-      // Show notification that user has been blocked
-      alert(`${data.blockedUser.name} has been blocked`)
-    })
+    const onBlockResult = (data) => {
+      if (!data?.success) return toast.error(data?.message || "Could not block this user.")
+      setBlockedUsers((previous) => previous.some((entry) => getUserId(entry) === getUserId(data.blockedUser))
+        ? previous
+        : [...previous, data.blockedUser])
+      toast.success(`${data.blockedUser?.name || "User"} has been blocked.`)
+    }
+    const onUserBlocked = (data) => {
+      if (data?.chatId && String(data.chatId) !== String(chatId)) return
+      if (data?.blockedBy && getUserId(data.blockedBy) === chatPartnerId) {
+        setIsBlockedByPeer(true)
+        toast("Your chat partner has blocked you. Messaging is unavailable.")
+      }
+    }
+    socket.on(BLOCK_USER_RESULT, onBlockResult)
+    socket.on(USER_BLOCKED, onUserBlocked)
 
     return () => {
       socket.off("call:request", incomingCallListener)
       socket.off("call:accept", callAcceptedListener)
       socket.off("call:reject", callRejectedListener)
       socket.off("call:end", callEndedListener)
+      socket.off("blocked-users-response", onBlockedUsersResponse)
       socket.off(INAPPROPRIATE_MESSAGE)
       socket.off(SPAM_DETECTED)
       socket.off(MESSAGE_BLOCKED)
       socket.off(MESSAGE_FROM_BLOCKED_USER)
       socket.off(USER_BLOCKED)
+      socket.off(BLOCK_USER_RESULT, onBlockResult)
     }
-  }, [chatId, socket])
+  }, [chatId, socket, chatPartnerId])
+
+  useEffect(() => {
+    const matchesChat = (data) => String(data?.chatId) === String(chatId)
+    const onInvitation = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(data)
+      setGameType(data.gameType || "tic-tac-toe")
+      setGameDialogOpen(true)
+    }
+    const onState = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      navigate(`/chat/${chatId}/tic-tac-toe`)
+    }
+    const onAccepted = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      const acceptedGameType = data.gameType || "tic-tac-toe"
+      navigate(`/chat/${chatId}/${acceptedGameType === "memory" ? "memory-game" : "tic-tac-toe"}`)
+    }
+    const onInviteSent = (data) => {
+      if (!matchesChat(data)) return
+      setGameType(data.gameType || "tic-tac-toe")
+      setGameInvitation({ pending: true })
+      setGameDialogOpen(true)
+    }
+    const onMemoryAccepted = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      navigate(`/chat/${chatId}/memory-game`)
+    }
+    const onDeclined = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      setGameDialogOpen(false)
+      window.alert(`${data.by || "Your chat partner"} declined the game invitation.`)
+    }
+    const onCancelled = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      setGameDialogOpen(false)
+    }
+    const onEnded = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      setGameDialogOpen(false)
+    }
+    const onError = (data) => {
+      if (!matchesChat(data)) return
+      setGameInvitation(null)
+      setGameDialogOpen(false)
+      window.alert(data.message)
+    }
+    const onCallLog = (data) => {
+      if (String(data?.chatId) === String(chatId)) refetchCallLogs()
+    }
+    socket.on("game:invitation", onInvitation)
+    socket.on("game:state", onState)
+    socket.on("game:invitation-accepted", onAccepted)
+    socket.on("memory:invitation-accepted", onMemoryAccepted)
+    socket.on("game:invitation-sent", onInviteSent)
+    socket.on("game:declined", onDeclined)
+    socket.on("game:cancelled", onCancelled)
+    socket.on("game:ended", onEnded)
+    socket.on("game:error", onError)
+    socket.on("call:log", onCallLog)
+    return () => {
+      socket.off("game:invitation", onInvitation)
+      socket.off("game:state", onState)
+      socket.off("game:invitation-accepted", onAccepted)
+      socket.off("memory:invitation-accepted", onMemoryAccepted)
+      socket.off("game:invitation-sent", onInviteSent)
+      socket.off("game:declined", onDeclined)
+      socket.off("game:cancelled", onCancelled)
+      socket.off("game:ended", onEnded)
+      socket.off("game:error", onError)
+      socket.off("call:log", onCallLog)
+    }
+  }, [chatId, socket, navigate, refetchCallLogs])
 
   useEffect(() => {
     socket.emit(CHAT_JOINED, { userId: user._id, members })
     dispatch(removeNewMessagesAlert(chatId))
+    if (document.visibilityState === "visible") socket.emit(MESSAGE_READ, { chatId })
 
     // Add this: Scroll to the bottom when opening a new chat to show recent messages
     setTimeout(() => {
@@ -1998,10 +2113,18 @@ const Chat = ({ chatId, user }) => {
   }, [chatId])
 
   useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") socket.emit(MESSAGE_READ, { chatId })
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange)
+  }, [chatId, socket])
+
+  useEffect(() => {
     if (bottomRef.current) {
       bottomRef.current.scrollIntoView({ behavior: "smooth" })
     }
-  }, [messages])
+  }, [messages, callLogs])
 
   useEffect(() => {
     if (chatDetails.isError) return navigate("/")
@@ -2024,8 +2147,9 @@ const Chat = ({ chatId, user }) => {
           bottomRef.current.scrollIntoView({ behavior: "smooth" })
         }
       }, 100)
+      if (document.visibilityState === "visible") socket.emit(MESSAGE_READ, { chatId })
     },
-    [chatId],
+    [chatId, socket],
   )
 
   // Reply message listener
@@ -2046,8 +2170,9 @@ const Chat = ({ chatId, user }) => {
           bottomRef.current.scrollIntoView({ behavior: "smooth" })
         }
       }, 100)
+      if (document.visibilityState === "visible") socket.emit(MESSAGE_READ, { chatId })
     },
-    [chatId],
+    [chatId, socket],
   )
 
   useEffect(() => {
@@ -2108,6 +2233,26 @@ const Chat = ({ chatId, user }) => {
     [chatId, socket, user?._id],
   )
 
+  const messageDeletedListener = useCallback((data) => {
+    if (String(data?.chatId) !== String(chatId)) return
+    const deletedMessageId = String(data.messageId)
+    setOldMessages((previous) => previous.filter((item) => String(item._id) !== deletedMessageId))
+    setMessages((previous) => previous.filter((item) => String(item._id) !== deletedMessageId))
+    if (String(data.deletedBy) === getUserId(user)) toast.success("Message deleted")
+  }, [chatId, setOldMessages, user])
+
+  const messageReadListener = useCallback((data) => {
+    if (String(data?.chatId) !== String(chatId) || !Array.isArray(data.messageIds)) return
+    const readMessageIds = new Set(data.messageIds.map(String))
+    const markRead = (previous) => previous.map((item) => (
+      readMessageIds.has(String(item._id))
+        ? { ...item, readBy: [...new Set([...(item.readBy || []).map((reader) => String(reader?._id || reader)), String(data.readerId)])] }
+        : item
+    ))
+    setOldMessages(markRead)
+    setMessages(markRead)
+  }, [chatId, setOldMessages])
+
   const alertListener = useCallback(
     (data) => {
       if (data.chatId !== chatId) return
@@ -2132,7 +2277,9 @@ const Chat = ({ chatId, user }) => {
     [REPLY_MESSAGE]: replyMessageListener,
     [START_TYPING]: startTypingListener,
     [STOP_TYPING]: stopTypingListener,
-  }), [alertListener, newMessagesListener, replyMessageListener, startTypingListener, stopTypingListener])
+    [MESSAGE_DELETED]: messageDeletedListener,
+    [MESSAGE_READ]: messageReadListener,
+  }), [alertListener, messageDeletedListener, messageReadListener, newMessagesListener, replyMessageListener, startTypingListener, stopTypingListener])
 
   useSocketEvents(socket, eventHandler)
 
@@ -2154,6 +2301,11 @@ const Chat = ({ chatId, user }) => {
     }
     return message
   })
+
+  const timelineItems = [
+    ...processedMessages.map((message) => ({ kind: "message", item: message, createdAt: message.createdAt })),
+    ...callLogs.map((callLog) => ({ kind: "call", item: callLog, createdAt: callLog.startedAt || callLog.createdAt })),
+  ].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
 
   return chatDetails.isLoading ? (
     <Skeleton />
@@ -2182,20 +2334,27 @@ const Chat = ({ chatId, user }) => {
             position: "sticky",
             top: 0,
             zIndex: 10,
-            backgroundColor: "rgba(0,0,0,0.5)",
+            backgroundColor: "rgba(16,24,39,0.84)",
             borderRadius: "10px",
             padding: "8px 16px",
           }}
         >
           <div>{/* You can add chat title or other info here */}</div>
           <div style={{ display: "flex", gap: "8px" }}>
-            <IconButton onClick={handleOpenBlockedUsers} sx={{ color: "white" }} title="Blocked Users">
+            <IconButton onClick={() => { setGameType("tic-tac-toe"); setGameInvitation(null); setGameDialogOpen(true) }} sx={{ color: "white" }} title="Play Tic Tac Toe" aria-label="Play Tic Tac Toe">
+              <SportsEsportsIcon />
+            </IconButton>
+            <IconButton onClick={() => { setGameType("memory"); setGameInvitation(null); setGameDialogOpen(true) }} sx={{ color: "white" }} title="Play Memory Game" aria-label="Play Memory Game">
+              <MemoryIcon />
+            </IconButton>
+            <IconButton onClick={handleOpenBlockedUsers} sx={{ color: "#87ceeb", borderRadius: 2.5, transition: "all .18s ease", "&:hover": { color: "#f7f7f7", bgcolor: "rgba(38,148,171,.16)" } }} title="Blocked Users" aria-label="View blocked users">
               <BlockIcon />
             </IconButton>
             <UserActions
               chatId={chatId}
               members={members}
               user={user}
+              groupChat={chatDetails?.data?.chat?.groupChat}
               onVoiceCall={handleVoiceCall}
               onVideoCall={handleVideoCall}
               onBlockUser={handleBlockUser}
@@ -2210,9 +2369,22 @@ const Chat = ({ chatId, user }) => {
             overflowY: "auto",
           }}
         >
-          {processedMessages.map((message) => (
-            <div key={message._id} className="message-container">
-              <MessageComponent message={message} user={user} onReply={handleReplyToMessage} />
+          {timelineItems.map(({ kind, item }) => kind === "message" ? (
+            <div key={item._id} className="message-container">
+              <MessageComponent message={item} user={user} onReply={handleReplyToMessage} onDelete={handleDeleteMessage} />
+            </div>
+          ) : (
+            <div key={`call-${item._id}`} style={{ display: "flex", justifyContent: "center", width: "100%", padding: "4px 0" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 16px", borderRadius: 16, color: "white", background: "rgba(12,20,38,.68)", border: "1px solid rgba(255,255,255,.18)", backdropFilter: "blur(12px)", boxShadow: "0 8px 24px rgba(0,0,0,.22)" }}>
+                {item.status === "missed" ? <PhoneMissedIcon sx={{ color: "#fca5a5" }} /> : item.type === "video" ? <VideocamIcon sx={{ color: "#93c5fd" }} /> : <PhoneIcon sx={{ color: "#86efac" }} />}
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>
+                    {item.status === "missed" ? "Missed" : item.status === "declined" ? "Declined" : item.status === "failed" ? "Failed" : getUserId(item.caller) === getUserId(user) ? "Outgoing" : "Incoming"} {item.status === "missed" || item.status === "declined" || item.status === "failed" ? (getUserId(item.caller) === getUserId(user) ? "outgoing" : "incoming") : ""} {item.type} call
+                    {item.status === "completed" ? ` · ${formatCallDuration(item.durationSeconds)}` : ""}
+                  </div>
+                  <div style={{ fontSize: 11, color: "rgba(255,255,255,.68)" }}>{new Date(item.startedAt || item.createdAt || item.endedAt).toLocaleString()}</div>
+                </div>
+              </div>
             </div>
           ))}
 
@@ -2229,34 +2401,51 @@ const Chat = ({ chatId, user }) => {
             direction={"column"}
             sx={{
               backdropFilter: "blur(10px)",
-              backgroundColor: "rgba(255, 255, 255, 0.3)",
+              background: "rgba(255,255,255,.3)",
               borderRadius: replyTo ? "10px" : "50px",
               padding: "0.5rem",
             }}
           >
             {userTyping && (
-              <div
+              <Box
                 role="status"
                 aria-live="polite"
-                style={{
+                aria-label="The other person is typing"
+                sx={{
                   alignSelf: "flex-start",
-                  margin: "0.25rem 0.75rem",
-                  padding: "0.2rem 0.65rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 0.9,
+                  mx: 1,
+                  my: 0.5,
+                  px: 1.35,
+                  py: 0.65,
                   borderRadius: "999px",
-                  color: "#166534",
-                  background: "rgba(255,255,255,0.9)",
-                  fontSize: "0.8rem",
-                  fontWeight: 600,
+                  color: "#2C4950",
+                  background: "rgba(255,255,255,.94)",
+                  border: "1px solid rgba(38,148,171,.28)",
+                  boxShadow: "0 4px 14px rgba(12,20,38,.1)",
                 }}
               >
-                Typing…
-              </div>
+                <Box sx={{ display: "inline-flex", gap: "3px", alignItems: "center" }} aria-hidden="true">
+                  {[0, 1, 2].map((dot) => (
+                    <Box key={dot} component="span" sx={{ width: 5, height: 5, borderRadius: "50%", bgcolor: "#2694ab", animation: "typingPulse 1.2s ease-in-out infinite", animationDelay: `${dot * 0.16}s`, "@keyframes typingPulse": { "0%, 60%, 100%": { opacity: 0.38, transform: "translateY(0)" }, "30%": { opacity: 1, transform: "translateY(-3px)" } } }} />
+                  ))}
+                </Box>
+                <Typography variant="caption" sx={{ color: "#2C4950", fontWeight: 700, letterSpacing: ".01em" }}>is typing</Typography>
+              </Box>
             )}
             {/* Reply preview */}
             {replyTo && <ReplyPreview replyMessage={replyTo} onCancelReply={handleCancelReply} />}
+            {isChatBlocked && (
+              <Typography role="status" sx={{ px: 2, pt: 1, color: "rgba(255,255,255,.78)", fontSize: 13 }}>
+                Messaging is unavailable because this chat is blocked.
+              </Typography>
+            )}
 
             <Stack direction={"row"} height={"100%"} padding={"0.5rem"} alignItems={"center"} position={"relative"}>
               <IconButton
+                disabled={isChatBlocked}
                 sx={{
                   position: "absolute",
                   left: "1rem",
@@ -2271,14 +2460,16 @@ const Chat = ({ chatId, user }) => {
                 placeholder={replyTo ? `Reply to ${replyTo.sender.name}...` : "Type Message Here..."}
                 value={message}
                 onChange={messageOnChange}
+                disabled={isChatBlocked}
                 sx={{
-                  backgroundColor: "rgba(255, 255, 255, 0.5)",
+                  backgroundColor: "rgba(255, 255,255, 0.72)",
                   height: "2.5rem",
                 }}
               />
 
               <IconButton
                 type="submit"
+                disabled={isChatBlocked}
                 sx={{
                   color: "white",
                   marginLeft: "1rem",
@@ -2320,15 +2511,77 @@ const Chat = ({ chatId, user }) => {
         )}
 
         {/* Blocked Users List Dialog */}
-        <BlockedUsersList open={blockedUsersDialogOpen} onClose={handleCloseBlockedUsers} />
+        <BlockedUsersList
+          open={blockedUsersDialogOpen}
+          onClose={handleCloseBlockedUsers}
+          onUnblocked={(unblockedId) => setBlockedUsers((previous) => previous.filter((blocked) => getUserId(blocked) !== String(unblockedId)))}
+        />
+        <Dialog
+          open={blockConfirmationOpen}
+          onClose={() => setBlockConfirmationOpen(false)}
+          maxWidth="xs"
+          fullWidth
+          PaperProps={{ sx: { color: "white", background: "rgba(12,20,38,.88)", backdropFilter: "blur(22px)", border: "1px solid rgba(255,255,255,.16)", borderRadius: 4, boxShadow: "0 24px 70px rgba(0,0,0,.5)" } }}
+        >
+          <DialogTitle sx={{ fontWeight: 800, background: "linear-gradient(120deg,rgba(16,185,129,.24),rgba(59,130,246,.22))" }}>Block this person?</DialogTitle>
+          <DialogContent sx={{ pt: 2 }}>
+            <Typography sx={{ color: "rgba(255,255,255,.78)" }}>
+              {`You and ${members?.find((member) => getUserId(member) !== getUserId(user))?.name || "this person"} will no longer be able to send messages to each other in this chat.`}
+            </Typography>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button onClick={() => setBlockConfirmationOpen(false)} sx={{ color: "rgba(255,255,255,.78)" }}>Cancel</Button>
+            <Button onClick={confirmBlockUser} variant="contained" sx={{ borderRadius: 3, background: "linear-gradient(120deg,#10b981,#3b82f6)" }}>Block</Button>
+          </DialogActions>
+        </Dialog>
       </Stack>
       <FileMenu anchorE1={fileMenuAnchor} chatId={chatId} />
+
+      <Dialog
+        open={gameDialogOpen}
+        onClose={() => setGameDialogOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        PaperProps={{ sx: { color: "white", background: "rgba(12,20,38,.82)", backdropFilter: "blur(20px)", border: "1px solid rgba(255,255,255,.2)", borderRadius: 4, boxShadow: "0 24px 70px rgba(0,0,0,.45)" } }}
+      >
+        <DialogTitle sx={{ textAlign: "center", fontWeight: 800 }}>{gameType === "memory" ? "Memory Game" : "Tic Tac Toe"}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} alignItems="center" sx={{ py: 1 }}>
+            <Avatar sx={{ width: 64, height: 64, color: "white", background: "linear-gradient(135deg,#22c55e,#3b82f6)", boxShadow: "0 8px 24px rgba(59,130,246,.35)" }}>
+              {gameType === "memory" ? <MemoryIcon /> : <SportsEsportsIcon />}
+            </Avatar>
+            <Typography textAlign="center" sx={{ color: "rgba(255,255,255,.82)" }}>
+              {gameInvitation?.pending
+                ? "Invitation sent. Waiting for your chat partner to accept"
+                : gameInvitation
+                  ? `${gameInvitation.inviterName} invited you to play.`
+                  : "Invite your chat partner to play a live game?"}
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ justifyContent: "center", gap: 1, pb: 2.5, px: 3 }}>
+          {gameInvitation && !gameInvitation.pending ? (
+            <>
+              <Button onClick={() => { socket.emit(gameType === "memory" ? "memory:respond" : "game:respond", { chatId, accepted: false }); setGameDialogOpen(false); setGameInvitation(null) }} variant="outlined" sx={{ color: "white", borderColor: "rgba(255,255,255,.35)" }}>Decline</Button>
+              <Button onClick={() => socket.emit(gameType === "memory" ? "memory:respond" : "game:respond", { chatId, accepted: true })} variant="contained" sx={{ background: "linear-gradient(90deg,#22c55e,#3b82f6)", fontWeight: 700 }}>Accept</Button>
+            </>
+          ) : gameInvitation?.pending ? (
+            <Button onClick={() => setGameDialogOpen(false)} variant="outlined" sx={{ color: "white", borderColor: "rgba(255,255,255,.35)" }}>Close</Button>
+          ) : (
+            <>
+              <Button onClick={() => setGameDialogOpen(false)} variant="outlined" sx={{ color: "white", borderColor: "rgba(255,255,255,.35)" }}>Cancel</Button>
+              <Button onClick={() => socket.emit(gameType === "memory" ? "memory:invite" : "game:invite", { chatId })} variant="contained" sx={{ background: "linear-gradient(90deg,#22c55e,#3b82f6)", fontWeight: 700 }}>Send invite</Button>
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
 
       {/* Inappropriate Message Dialog */}
       {inappropriateMessage && (
         <InappropriateMessageDialog
           open={dialogOpen}
-          onClose={handleDialogClose}
+          onIgnore={handleInappropriateIgnore}
+          onBlock={handleInappropriateBlock}
           message={inappropriateMessage.content}
           sender={inappropriateMessage.sender}
         />
@@ -2338,7 +2591,8 @@ const Chat = ({ chatId, user }) => {
       {spamMessage && (
         <SpamMessageAlert
           open={spamAlertOpen}
-          onClose={handleSpamAlertClose}
+          onIgnore={handleSpamAlertIgnore}
+          onBlock={handleSpamAlertBlock}
           message={spamMessage.content}
           sender={spamMessage.sender}
         />

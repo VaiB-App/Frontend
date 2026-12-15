@@ -4,7 +4,7 @@ import { server } from "../../constants/config";
 const api = createApi({
   reducerPath: "api",
   baseQuery: fetchBaseQuery({ baseUrl: `${server}/api/v1/` }),
-  tagTypes: ["Chat", "User", "Message"],
+  tagTypes: ["Chat", "User", "Message", "CallLog"],
 
   endpoints: (builder) => ({
     myChats: builder.query({
@@ -17,7 +17,7 @@ const api = createApi({
 
     searchUser: builder.query({
       query: (name) => ({
-        url: `user/search?name=${name}`,
+        url: `user/search?name=${encodeURIComponent(name)}`,
         credentials: "include",
       }),
       providesTags: ["User"],
@@ -30,7 +30,7 @@ const api = createApi({
         credentials: "include",
         body: data,
       }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Chat"],
     }),
 
     getNotifications: builder.query({
@@ -72,12 +72,48 @@ const api = createApi({
       keepUnusedDataFor: 0,
     }),
 
+    getCallLogs: builder.query({
+      query: ({ chatId }) => ({
+        url: `chat/call-logs/${chatId}`,
+        credentials: "include",
+      }),
+      providesTags: ["CallLog"],
+    }),
+
+    updateMyProfile: builder.mutation({
+      query: (formData) => ({
+        url: "user/me",
+        method: "PUT",
+        credentials: "include",
+        body: formData,
+      }),
+      invalidatesTags: ["User"],
+    }),
+
+    submitUserReport: builder.mutation({
+      query: (body) => ({
+        url: "user/report",
+        method: "POST",
+        credentials: "include",
+        body,
+      }),
+    }),
+
     sendAttachments: builder.mutation({
       query: (data) => ({
         url: "chat/message",
         method: "POST",
         credentials: "include",
         body: data,
+      }),
+    }),
+
+    deleteMessage: builder.mutation({
+      query: ({ messageId, chatId, senderId, content, createdAt }) => ({
+        url: `chat/message/${messageId}`,
+        method: "DELETE",
+        credentials: "include",
+        body: { chatId, senderId, content, createdAt },
       }),
     }),
 
@@ -151,6 +187,15 @@ const api = createApi({
       invalidatesTags: ["Chat"],
     }),
 
+    unfriendUser: builder.mutation({
+      query: (chatId) => ({
+        url: `chat/${chatId}/unfriend`,
+        method: "DELETE",
+        credentials: "include",
+      }),
+      invalidatesTags: ["Chat", "User"],
+    }),
+
 
     leaveGroup: builder.mutation({
       query: (chatId) => ({
@@ -204,7 +249,11 @@ export const {
   useAcceptFriendRequestMutation,
   useChatDetailsQuery,
   useGetMessagesQuery,
+  useGetCallLogsQuery,
+  useUpdateMyProfileMutation,
+  useSubmitUserReportMutation,
   useSendAttachmentsMutation,
+  useDeleteMessageMutation,
   useMyGroupsQuery,
   useAvailableFriendsQuery,
   useNewGroupMutation,
@@ -212,6 +261,7 @@ export const {
   useRemoveGroupMemberMutation,
   useAddGroupMembersMutation,
   useDeleteChatMutation,
+  useUnfriendUserMutation,
   useLeaveGroupMutation,
   useBlockUserMutation,
   useUnblockUserMutation,

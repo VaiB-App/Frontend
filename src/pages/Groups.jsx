@@ -5,6 +5,7 @@ import {
   Edit as EditIcon,
   KeyboardBackspace as KeyboardBackspaceIcon,
   Menu as MenuIcon,
+  Groups2 as GroupsIcon,
 } from "@mui/icons-material";
 import {
   Backdrop,
@@ -25,7 +26,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { LayoutLoader } from "../components/layout/Loaders";
 import AvatarCard from "../components/shared/AvatarCard";
 import { Link } from "../components/styles/StyledComponents";
-import { bgGradient, matBlack } from "../constants/color";
+import { champagne, champagneLight, ivory, oliveDark, oliveDeep } from "../constants/color";
+import chatBackground from "./Wallpaper.jpeg";
 import { useDispatch, useSelector } from "react-redux";
 import UserItem from "../components/shared/UserItem";
 import { useAsyncMutation, useErrors } from "../hooks/hook";
@@ -175,7 +177,7 @@ const Groups = () => {
           },
         }}
       >
-        <IconButton onClick={handleMobile}>
+        <IconButton onClick={handleMobile} sx={{ color: ivory, bgcolor: "rgba(38,148,171,.16)", "&:hover": { bgcolor: "rgba(38,148,171,.28)" } }}>
           <MenuIcon />
         </IconButton>
       </Box>
@@ -186,10 +188,10 @@ const Groups = () => {
             position: "absolute",
             top: "2rem",
             left: "2rem",
-            bgcolor: matBlack,
-            color: "white",
+            bgcolor: champagne,
+            color: oliveDark,
             ":hover": {
-              bgcolor: "rgba(0,0,0,0.7)",
+              bgcolor: champagneLight,
             },
           }}
           onClick={navigateBack}
@@ -223,7 +225,7 @@ const Groups = () => {
                   borderColor: 'rgba(255, 255, 255, 0.5)',
                 },
                 '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-                  borderColor: '#22c55e',
+                  borderColor: champagne,
                 },
               },
             }}
@@ -282,9 +284,9 @@ const Groups = () => {
         startIcon={<AddIcon />}
         onClick={openAddMemberHandler}
         sx={{
-          background: 'linear-gradient(45deg, #22c55e, #3b82f6)',
+          background: 'linear-gradient(110deg, #5f9ea0, #2694ab)',
           '&:hover': {
-            background: 'linear-gradient(45deg, #1e9e4b, #2563eb)',
+            background: 'linear-gradient(110deg, #2694ab, #5f9ea0)',
           },
         }}
       >
@@ -304,11 +306,9 @@ const Groups = () => {
             xs: "none",
             sm: "block",
           },
-          backgroundColor:'white',
-          backgroundSize: 'cover',
-           backgroundPosition: 'center',
-           
-           boxShadow: '0 4px 8px rgba(0, 0, 0, 100)',
+          background: `linear-gradient(160deg,${oliveDark},${oliveDeep})`,
+          borderRight: '1px solid rgba(38,148,171,.2)',
+          boxShadow: '8px 0 28px rgba(12,20,38,.28)',
                      
         }}
         sm={4}
@@ -325,9 +325,9 @@ const Groups = () => {
           flexDirection: "column",
           alignItems: "center",
           position: "relative",
-          padding: "1rem 3rem",
-          backgroundImage: "url('https://hebbkx1anhila5yf.public.blob.vercel-storage.com/og_logo%20(1)-2qrsAG55OmC0ljOdpLZakecPYLDW5f.png')",
-          
+          padding: { xs: "1rem", md: "1.5rem 3rem" },
+          color: ivory,
+          backgroundImage: `linear-gradient(145deg,rgba(28,28,28,.78),rgba(44,73,80,.76)),url(${chatBackground})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           '&::before': {
@@ -337,7 +337,7 @@ const Groups = () => {
             right: 0,
             bottom: 0,
             left: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            backgroundColor: 'rgba(28, 28, 28, 0.18)',
             
             backdropFilter: 'blur(6px)',
             
@@ -347,6 +347,18 @@ const Groups = () => {
         <Box sx={{ position: 'relative', width: '100%', height: '100%', zIndex: 1 }}>
         {IconBtns}
 
+        {!groupName && (
+          <Stack alignItems="center" justifyContent="center" spacing={1.2} sx={{ minHeight: "70vh", color: ivory, textAlign: "center" }}>
+            <Box sx={{ width: 64, height: 64, borderRadius: 3, display: "grid", placeItems: "center", color: champagneLight, bgcolor: "rgba(38,148,171,.16)", border: "1px solid rgba(38,148,171,.3)" }}>
+              <GroupsIcon sx={{ fontSize: 32 }} />
+            </Box>
+            <Typography variant="h5" fontWeight={800}>Manage your groups</Typography>
+            <Typography variant="body2" sx={{ color: "rgba(247,247,247,.72)", maxWidth: 340 }}>
+              Choose a group to update its details, manage members, or invite someone new.
+            </Typography>
+          </Stack>
+        )}
+
         {groupName && (
           <>
             {GroupName}
@@ -355,7 +367,7 @@ const Groups = () => {
               margin={"2rem"}
               alignSelf={"flex-start"}
               variant="body1"
-              sx={{ color: 'white', }}
+              sx={{ color: ivory, }}
             >
               Members
             </Typography>
@@ -373,9 +385,11 @@ const Groups = () => {
               height={"50vh"}
               overflow={"auto"}
               sx={{
-                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                backgroundColor: 'rgba(28, 28, 28, 0.32)',
                 borderRadius: '16px',
                 backdropFilter: 'blur(5px)',
+                border: '1px solid rgba(38,148,171,.22)',
+                boxShadow: '0 12px 32px rgba(12,20,38,.2)',
               }}
             >
               {/* Members */}
@@ -389,13 +403,12 @@ const Groups = () => {
                     key={i._id}
                     isAdded
                     styling={{
-                      color:'white',
-                      boxShadow: "0 0 0.5rem rgba(255,255,255,0.1)",
+                      color: ivory,
                       padding: "1rem 2rem",
                       borderRadius: "1rem",
-                      backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                      
-                      boxShadow: '0 4px 8px rgba(0, 0, 0, 0.2)',
+                      backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                      border: '1px solid rgba(38,148,171,.12)',
+                      boxShadow: '0 4px 12px rgba(12,20,38,.2)',
                     }}
                     handler={removeMemberHandler}
                   />
@@ -433,10 +446,10 @@ const Groups = () => {
           },
           '& .MuiDrawer-paper': {
            // backgroundImage: "url('https://images.unsplash.com/photo-1577563908411-5077b6dc7624?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=3540&q=80')",
-           backgroundColor: 'white',
+           backgroundColor: oliveDark,
            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            
+           backgroundPosition: 'center',
+           borderRight: '1px solid rgba(38,148,171,.2)',
           },
         }}
         open={isMobileMenuOpen}
@@ -457,8 +470,9 @@ const GroupsList = ({ w = "100%", myGroups = [], chatId }) => (
     width={w}
     sx={{
       height: "100vh",
-      // backgroundColor: 'rgba(0, 0, 0, 0.5)',
-      backgroundColor: 'white',
+      background: `linear-gradient(160deg,${oliveDark},${oliveDeep})`,
+      color: ivory,
+      borderRight: '1px solid rgba(38,148,171,.2)',
       backdropFilter: 'blur(10px)',
       overflowY: 'auto',
     }}
@@ -468,7 +482,7 @@ const GroupsList = ({ w = "100%", myGroups = [], chatId }) => (
         <GroupListItem group={group} chatId={chatId} key={group._id} />
       ))
     ) : (
-      <Typography textAlign={"center"} padding="1rem"  sx={{ color: 'white' }}>
+      <Typography textAlign={"center"} padding="1rem"  sx={{ color: ivory }}>
         No groups
       </Typography>
     )}
@@ -482,13 +496,14 @@ const GroupListItem = memo(({ group, chatId }) => {
     <>
     <Link
       to={`?group=${_id}`}
+      style={{ color: "white", textDecoration: "none" }}
       onClick={(e) => {
         if (chatId === _id) e.preventDefault();
       }}
     >
-      <Stack direction={"row"} spacing={"1rem"} alignItems={"center"}>
+      <Stack direction={"row"} spacing={"1rem"} alignItems={"center"} sx={{ p: 1.2, borderRadius: 2.5, color: ivory, borderLeft: chatId === _id ? `3px solid ${champagne}` : "3px solid transparent", bgcolor: chatId === _id ? "rgba(38,148,171,.16)" : "transparent", transition: "background .18s ease", "&:hover": { bgcolor: "rgba(38,148,171,.1)" } }}>
         <AvatarCard avatar={avatar} />
-        <Typography>{name}</Typography>
+        <Typography noWrap sx={{ color: ivory, fontWeight: chatId === _id ? 750 : 500 }}>{name}</Typography>
       </Stack>
     </Link>
     <Divider sx={{ margin: "0 1rem" }} />

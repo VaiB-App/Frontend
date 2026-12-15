@@ -48,6 +48,19 @@ const columns = [
     headerClassName: "table-header",
     width: 200,
   },
+  {
+    field: "reportCount",
+    headerName: "Reports",
+    headerClassName: "table-header",
+    width: 120,
+  },
+  {
+    field: "bannedUntil",
+    headerName: "Suspended Until",
+    headerClassName: "table-header",
+    width: 210,
+    valueFormatter: (value) => value ? new Date(value).toLocaleString() : "—",
+  },
 ];
 const UserManagement = () => {
   const { loading, data, error } = useFetchData(
