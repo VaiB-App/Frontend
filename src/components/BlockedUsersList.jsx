@@ -1,21 +1,45 @@
 import { useState } from "react"
 import { Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem, ListItemText, ListItemAvatar, Avatar, Button, Typography, Box } from "@mui/material"
 import { Block as BlockIcon, PersonOff as PersonOffIcon } from "@mui/icons-material"
-import { useGetBlockedUsersQuery, useUnblockUserMutation } from "../redux/api/api"
+import { getSocket } from "../socket"
+import { GET_BLOCKED_USERS } from "../constants/events"
+import { useUnblockUserMutation } from "../redux/api/api"
 import toast from "react-hot-toast"
 import { champagne, champagneLight, ivory, ivoryMuted, oliveDark, oliveSurface } from "../constants/color"
 
 const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
+  const socket = getSocket()
+  const [blockedUsers, setBlockedUsers] = useState([])
+  const [loading, setLoading] = useState(true)
   const [pendingUnblock, setPendingUnblock] = useState(null)
   const [unblockUser] = useUnblockUserMutation()
-  const { data: blockedUsers = [], isLoading, isFetching, isError, refetch } = useGetBlockedUsersQuery(undefined, { skip: !open })
+
+  useEffect(() => {
+    if (!open) return
+    setLoading(true)
+
+    const handleBlockedUsersResponse = (data) => {
+      setBlockedUsers(data?.blockedUsers || [])
+      setLoading(false)
+    }
+    const requestBlockedUsers = () => socket.emit(GET_BLOCKED_USERS)
+
+    socket.on("blocked-users-response", handleBlockedUsersResponse)
+    socket.on("connect", requestBlockedUsers)
+    requestBlockedUsers()
+
+    return () => {
+      socket.off("blocked-users-response", handleBlockedUsersResponse)
+      socket.off("connect", requestBlockedUsers)
+    }
+  }, [open, socket])
 
   const handleUnblock = async (userId) => {
     if (pendingUnblock) return
     setPendingUnblock(userId)
     try {
       const result = await unblockUser({ userId }).unwrap()
-      await refetch()
+      setBlockedUsers(result.blockedUsers || [])
       onUnblocked?.(userId)
       toast.success(result.message || "User unblocked successfully")
     } catch (error) {
@@ -37,13 +61,8 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
         </Box>
       </DialogTitle>
       <DialogContent sx={{ pt: 2.2, minHeight: 120 }}>
-        {isLoading || isFetching ? (
+        {loading ? (
           <Typography sx={{ color: ivoryMuted, py: 1 }}>Loading blocked users...</Typography>
-        ) : isError ? (
-          <Box sx={{ textAlign: "center", py: 3 }}>
-            <Typography color="error">Could not load blocked users.</Typography>
-            <Button onClick={refetch} sx={{ mt: 1, color: champagneLight }}>Try again</Button>
-          </Box>
         ) : blockedUsers.length === 0 ? (
           <Box sx={{ textAlign: "center", py: 3 }}>
             <PersonOffIcon sx={{ fontSize: 54, color: champagne, mb: 1.2 }} />
