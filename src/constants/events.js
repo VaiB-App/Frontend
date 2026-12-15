@@ -23,6 +23,7 @@ const ONLINE_USERS = "ONLINE_USERS";
  export const SPAM_DETECTED = "spam-detected"
 export const BLOCK_USER = "block-user"
 export const USER_BLOCKED = "user-blocked";
+export const BLOCK_STATE_CHANGED = "block-state-changed";
 export const BLOCK_USER_RESULT = "block-user-result";
 export const MESSAGE_DELETED = "message-deleted";
 export const MESSAGE_READ = "message-read";

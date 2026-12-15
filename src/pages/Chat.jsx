@@ -1550,6 +1550,7 @@ import {
   GET_BLOCKED_USERS,
   REPLY_MESSAGE,
   USER_BLOCKED,
+  BLOCK_STATE_CHANGED,
   MESSAGE_FROM_BLOCKED_USER,
   MESSAGE_DELETED,
   MESSAGE_READ,
@@ -2029,10 +2030,32 @@ const Chat = ({ chatId, user }) => {
       if (String(data?.userId) !== String(chatPartnerId) || !data.success) return
       setBlockedUsers((previous) => (previous || []).filter((entry) => getUserId(entry) !== chatPartnerId))
     }
+    const onBlockStateChanged = (data) => {
+      const blockerId = getUserId(data?.blockedBy)
+      const blockedUserId = String(data?.blockedUserId || "")
+      if (data?.chatId && String(data.chatId) !== String(chatId)) return
+
+      if (data?.action === "blocked") {
+        if (blockerId === getUserId(user) && blockedUserId === chatPartnerId) {
+          setBlockedUsers((previous) => (previous || []).some((entry) => getUserId(entry) === chatPartnerId)
+            ? previous
+            : [...(previous || []), members?.find((member) => getUserId(member) === chatPartnerId) || { _id: chatPartnerId }])
+        }
+        if (blockerId === chatPartnerId && blockedUserId === getUserId(user)) setIsBlockedByPeer(true)
+      }
+
+      if (data?.action === "unblocked") {
+        if (blockerId === getUserId(user) && blockedUserId === chatPartnerId) {
+          setBlockedUsers((previous) => (previous || []).filter((entry) => getUserId(entry) !== chatPartnerId))
+        }
+        if (blockerId === chatPartnerId && blockedUserId === getUserId(user)) setIsBlockedByPeer(false)
+      }
+    }
     socket.on(BLOCK_USER_RESULT, onBlockResult)
     socket.on(USER_BLOCKED, onUserBlocked)
     socket.on("user-unblocked-by-peer", onUserUnblockedByPeer)
     socket.on("user-unblocked", onOwnUserUnblocked)
+    socket.on(BLOCK_STATE_CHANGED, onBlockStateChanged)
 
     return () => {
       socket.off("call:request", incomingCallListener)
@@ -2049,6 +2072,7 @@ const Chat = ({ chatId, user }) => {
       socket.off(BLOCK_USER_RESULT, onBlockResult)
       socket.off("user-unblocked-by-peer", onUserUnblockedByPeer)
       socket.off("user-unblocked", onOwnUserUnblocked)
+      socket.off(BLOCK_STATE_CHANGED, onBlockStateChanged)
     }
   }, [chatId, socket, chatPartnerId, user, members])
 
