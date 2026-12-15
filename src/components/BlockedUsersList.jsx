@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Dialog, DialogTitle, DialogContent, DialogActions, List, ListItem, ListItemText, ListItemAvatar, Avatar, Button, Typography, Box } from "@mui/material"
 import { Block as BlockIcon, PersonOff as PersonOffIcon } from "@mui/icons-material"
 import { getSocket } from "../socket"
-import { GET_BLOCKED_USERS } from "../constants/events"
-import { useUnblockUserMutation } from "../redux/api/api"
+import { GET_BLOCKED_USERS, UNBLOCK_USER } from "../constants/events"
 import toast from "react-hot-toast"
 import { champagne, champagneLight, ivory, ivoryMuted, oliveDark, oliveSurface } from "../constants/color"
 
@@ -12,7 +11,7 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
   const [blockedUsers, setBlockedUsers] = useState([])
   const [loading, setLoading] = useState(true)
   const [pendingUnblock, setPendingUnblock] = useState(null)
-  const [unblockUser] = useUnblockUserMutation()
+  const pendingUnblockRef = useRef(null)
 
   useEffect(() => {
     if (!open) return
@@ -22,31 +21,43 @@ const BlockedUsersList = ({ open, onClose, onUnblocked }) => {
       setBlockedUsers(data?.blockedUsers || [])
       setLoading(false)
     }
+    const handleUnblocked = (data) => {
+      if (String(data?.userId) !== String(pendingUnblockRef.current)) return
+      pendingUnblockRef.current = null
+      setPendingUnblock(null)
+      if (!data.success) {
+        toast.error(data.message || "Could not unblock this user.")
+        return
+      }
+      setBlockedUsers((previous) => previous.filter((blockedUser) => String(blockedUser._id) !== String(data.userId)))
+      onUnblocked?.(data.userId)
+      toast.success(data.message || "User unblocked successfully")
+    }
     const requestBlockedUsers = () => socket.emit(GET_BLOCKED_USERS)
+    const handleDisconnect = () => {
+      pendingUnblockRef.current = null
+      setPendingUnblock(null)
+    }
 
     socket.on("blocked-users-response", handleBlockedUsersResponse)
+    socket.on("user-unblocked", handleUnblocked)
     socket.on("connect", requestBlockedUsers)
+    socket.on("disconnect", handleDisconnect)
     requestBlockedUsers()
 
     return () => {
       socket.off("blocked-users-response", handleBlockedUsersResponse)
+      socket.off("user-unblocked", handleUnblocked)
       socket.off("connect", requestBlockedUsers)
+      socket.off("disconnect", handleDisconnect)
     }
   }, [open, socket])
 
-  const handleUnblock = async (userId) => {
-    if (pendingUnblock) return
+  const handleUnblock = (userId) => {
+    if (pendingUnblockRef.current) return
+    pendingUnblockRef.current = userId
     setPendingUnblock(userId)
-    try {
-      const result = await unblockUser({ userId }).unwrap()
-      setBlockedUsers(result.blockedUsers || [])
-      onUnblocked?.(userId)
-      toast.success(result.message || "User unblocked successfully")
-    } catch (error) {
-      toast.error(error?.data?.message || "Could not unblock this user.")
-    } finally {
-      setPendingUnblock(null)
-    }
+    socket.emit(UNBLOCK_USER, { userId })
   }
 
   return (
