@@ -237,6 +237,14 @@ getBlockedUsers: builder.query({
   transformResponse: (response) => response.blockedUsers || [],
   providesTags: ['User'],
 }),
+    unblockUser: builder.mutation({
+      query: (userId) => ({
+        url: `user/unblock/${userId}`,
+        method: "POST",
+        credentials: "include",
+      }),
+      invalidatesTags: ["User"],
+    }),
 }),
 });
 

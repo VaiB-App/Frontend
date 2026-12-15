@@ -1646,7 +1646,11 @@ const Chat = ({ chatId, user }) => {
 
   const oldMessagesChunk = useGetMessagesQuery({ chatId, page })
   const [deleteMessageRequest] = useDeleteMessageMutation()
-  const { data: callLogData, refetch: refetchCallLogs } = useGetCallLogsQuery({ chatId }, { skip: !chatId })
+  const chatReadyForCalls = Boolean(chatDetails.data?.chat && !chatDetails.isError)
+  const { data: callLogData, refetch: refetchCallLogs } = useGetCallLogsQuery(
+    { chatId },
+    { skip: !chatId || !chatReadyForCalls },
+  )
   const callLogs = callLogData?.callLogs || []
 
   const { data: oldMessages, setData: setOldMessages } = useInfiniteScrollTop(
@@ -1955,32 +1959,38 @@ const Chat = ({ chatId, user }) => {
     socket.on("call:end", callEndedListener)
 
     // Add inappropriate message detection listener
-    socket.on(INAPPROPRIATE_MESSAGE, (data) => {
-      if (data.chatId !== chatId) return
+    const onInappropriateMessage = (data) => {
+      if (String(data?.chatId) !== String(chatId)) return
+      if (getUserId(data?.message?.sender) === getUserId(user)) return
 
       setInappropriateMessage({
         content: data.message.content,
         sender: data.message.sender,
       })
       setDialogOpen(true)
-    })
+    }
+    socket.on(INAPPROPRIATE_MESSAGE, onInappropriateMessage)
 
-    socket.on(MESSAGE_BLOCKED, (data) => {
+    const onMessageBlocked = (data) => {
       setBlockedMessage(data.message)
       setBlockedMessageAlert(true)
-    })
-    socket.on(MESSAGE_FROM_BLOCKED_USER, (data) => console.log("Blocked user tried to send message:", data))
+    }
+    const onMessageFromBlockedUser = (data) => console.log("Blocked user tried to send message:", data)
+    socket.on(MESSAGE_BLOCKED, onMessageBlocked)
+    socket.on(MESSAGE_FROM_BLOCKED_USER, onMessageFromBlockedUser)
 
     // Add spam detection listener
-    socket.on(SPAM_DETECTED, (data) => {
-      if (data.chatId !== chatId) return
+    const onSpamDetected = (data) => {
+      if (String(data?.chatId) !== String(chatId)) return
+      if (getUserId(data?.message?.sender) === getUserId(user)) return
 
       setSpamMessage({
         content: data.message.content,
         sender: data.message.sender,
       })
       setSpamAlertOpen(true)
-    })
+    }
+    socket.on(SPAM_DETECTED, onSpamDetected)
 
     const onBlockResult = (data) => {
       if (!data?.success) return toast.error(data?.message || "Could not block this user.")
@@ -2022,11 +2032,11 @@ const Chat = ({ chatId, user }) => {
       socket.off("call:end", callEndedListener)
       socket.off("blocked-users-response", onBlockedUsersResponse)
       socket.off("connect", requestBlockedUsers)
-      socket.off(INAPPROPRIATE_MESSAGE)
-      socket.off(SPAM_DETECTED)
-      socket.off(MESSAGE_BLOCKED)
-      socket.off(MESSAGE_FROM_BLOCKED_USER)
-      socket.off(USER_BLOCKED)
+      socket.off(INAPPROPRIATE_MESSAGE, onInappropriateMessage)
+      socket.off(SPAM_DETECTED, onSpamDetected)
+      socket.off(MESSAGE_BLOCKED, onMessageBlocked)
+      socket.off(MESSAGE_FROM_BLOCKED_USER, onMessageFromBlockedUser)
+      socket.off(USER_BLOCKED, onUserBlocked)
       socket.off(BLOCK_USER_RESULT, onBlockResult)
       socket.off("user-unblocked-by-peer", onUserUnblockedByPeer)
       socket.off("user-unblocked", onOwnUserUnblocked)
